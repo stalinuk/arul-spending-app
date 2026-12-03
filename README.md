@@ -21,6 +21,11 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
+- **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (CSV, Excel, OFX or QFX).
+  Its transactions go to the **Uploaded** screen only. **Delete** removes one; **Move** opens it in the transaction form,
+  pre-filled (category, shop and pay method are suggested from what you chose last time for the same merchant, and
+  Walmart/Costco are recognised as shops), and **Move to Original Transactions** adds it to your transactions.
+  Re-uploading an overlapping statement skips lines already uploaded, moved or deleted. Uploaded lines sync between devices.
 - **Import from Excel or CSV**: Transactions → Import/Export adds expenses and income from a .xlsx or .csv file.
   A preview shows what will be added, rows with problems, duplicates already in the app (skipped by default) and new
   category/list values. **Download sample Excel** gives a template whose Category, Main Category, Shop, Pay Method and
@@ -49,6 +54,7 @@ To use it on a phone, open the hosted URL and choose **Add to Home Screen**.
 | `index.html` | App shell: screen container, tab bar, dialog |
 | `css/styles.css` | All styles, with light and dark themes |
 | `js/app.js` | State, storage (localStorage), screens, dialogs and events |
+| `js/statement.js` | Bank statement reading (CSV/Excel/OFX), duplicate checks and Move suggestions |
 | `js/xlsx.js` | Dependency-free .xlsx writer (with dropdowns) and reader |
 | `js/importer.js` | Spreadsheet import (column matching, dates, duplicates) and sample/export workbooks |
 | `js/sync.js` | GitHub Gist sync: connect, pull, merge, push |

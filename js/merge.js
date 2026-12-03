@@ -2,7 +2,7 @@
 // Each record carries `updatedAt`; deletions leave tombstones in `state.deleted` ({ id: time }).
 // `state.meta` holds when the settings and each list's order last changed. Pure functions only.
 
-export const COLLECTIONS = ['categories', 'accounts', 'transactions', 'mainCategories', 'shops', 'payMethods'];
+export const COLLECTIONS = ['categories', 'accounts', 'transactions', 'mainCategories', 'shops', 'payMethods', 'uploads'];
 const TOMBSTONE_DAYS = 180;
 
 const withoutStamp = (r) => {

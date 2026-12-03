@@ -4,6 +4,7 @@ import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.j
 import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
+import { isOFX, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 
 const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
@@ -66,6 +67,7 @@ function defaultState() {
       ['Pharmacy', '💊']].map(item),
     payMethods: [['Cash', '💰'], ['Debit Card', '💳'], ['Credit Card', '💳'], ['Bank Transfer', '🏦'], ['Check', '🧾']].map(item),
     transactions: [],
+    uploads: [], // statement lines waiting for review on the Uploaded screen
   };
 }
 
@@ -78,6 +80,7 @@ function normalize(s) {
     accounts: Array.isArray(s?.accounts) ? s.accounts : d.accounts,
     ...Object.fromEntries(LIST_KEYS.map((k) => [k, Array.isArray(s?.[k]) ? s[k] : d[k]])),
     transactions: Array.isArray(s?.transactions) ? s.transactions : [],
+    uploads: Array.isArray(s?.uploads) ? s.uploads : [],
     meta: { settingsAt: 0, order: {}, ...(s?.meta || {}) },
     deleted: { ...(s?.deleted || {}) },
   };
@@ -151,8 +154,13 @@ function render() {
     categories: renderCategories,
     settings: renderSettings,
     reports: renderReports,
+    uploaded: renderUploaded,
   };
   $('#screen').innerHTML = views[ui.tab]();
+  const pending = state.uploads.filter((u) => u.status === 'pending').length;
+  const badge = $('[data-tab=uploaded] .badge');
+  badge.textContent = pending > 99 ? '99+' : String(pending);
+  badge.hidden = !pending;
   document.querySelectorAll('.tab').forEach((b) => {
     const active = b.dataset.tab === ui.tab || (ui.tab === 'reports' && b.dataset.tab === 'spending');
     b.classList.toggle('active', active);
@@ -400,7 +408,8 @@ function renderSettings() {
     <div class="group">
       <button class="set-row" data-act="backup"><span>Download backup (JSON)</span><span class="val">›</span></button>
       <button class="set-row" data-act="restore"><span>Restore from backup</span><span class="val">›</span></button>
-      <button class="set-row" data-act="import-tx"><span>Import transactions (Excel or CSV)</span><span class="val">›</span></button>
+      <button class="set-row" data-act="upload-stmt"><span>Upload bank statement<small>Goes to Uploaded for review</small></span><span class="val">›</span></button>
+      <button class="set-row" data-act="import-tx"><span>Import transactions (Excel or CSV)<small>Adds straight to your transactions</small></span><span class="val">›</span></button>
       <button class="set-row" data-act="sample-xlsx"><span>Download sample Excel</span><span class="val">›</span></button>
       <button class="set-row" data-act="export-all-xlsx"><span>Export all transactions (Excel)</span><span class="val">›</span></button>
       <button class="set-row" data-act="export-all"><span>Export all transactions (CSV)</span><span class="val">›</span></button>
@@ -644,23 +653,27 @@ function defaultDate() {
   return L.inRange(today, r) ? today : r.start;
 }
 
-function openTxForm(tx, type = 'expense') {
+/**
+ * opts (optional): { draft: prefilled fields for a new transaction, title, submitLabel, savedToast,
+ *   onSaved(newId): called before saving, e.g. to mark an uploaded line as moved }
+ */
+function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
     type, amount: '', categoryId: ui.categoryId || '', accountId: ui.accountId || state.accounts[0]?.id || '', date: defaultDate(), note: '',
-    mainCategoryId: '', shopId: '', payMethodId: '',
+    mainCategoryId: '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   if (!tx && t.categoryId && catById(t.categoryId)?.type !== type) t.categoryId = '';
   openSheet(`
   <form class="form" id="tx-form">
-    <h2>${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}</h2>
+    <h2>${esc(opts.title ?? `${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}`)}</h2>
     <div class="seg full" role="radiogroup" aria-label="Type">
       <label><input type="radio" name="type" value="expense" ${t.type !== 'income' ? 'checked' : ''}><span>Expense</span></label>
       <label><input type="radio" name="type" value="income" ${t.type === 'income' ? 'checked' : ''}><span>Income</span></label>
     </div>
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
-      <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx ? '' : 'autofocus'}></label>
+      <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx || opts.draft ? '' : 'autofocus'}></label>
     ${listField('mainCategories')}
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.type, t.categoryId)}</select></label>
     ${listField('shops')}
@@ -674,7 +687,7 @@ function openTxForm(tx, type = 'expense') {
     <div class="actions">
       ${tx ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
       <button type="button" class="btn" data-sact="cancel">Cancel</button>
-      <button type="submit" class="btn primary">Save</button>
+      <button type="submit" class="btn primary">${esc(opts.submitLabel ?? 'Save')}</button>
     </div>
   </form>`, {
     cancel: closeSheet,
@@ -693,7 +706,7 @@ function openTxForm(tx, type = 'expense') {
       if (el.name !== 'type') return;
       form.querySelectorAll('.expense-only').forEach((f) => { f.hidden = el.value === 'income'; });
       $('#tx-form [name=categoryId]').innerHTML = catOptions(el.value, '');
-      $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
+      if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
     submit: (form) => {
       const fd = new FormData(form);
@@ -707,18 +720,34 @@ function openTxForm(tx, type = 'expense') {
         date: String(fd.get('date')),
         note: String(fd.get('note') || '').trim(),
       };
-      for (const k of LIST_KEYS) rec[LISTS[k].field] = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
+      for (const k of LIST_KEYS) {
+        let v = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
+        if (v && v.startsWith('new:')) { // a recognised store that is not in the list yet, e.g. Walmart
+          const name = v.slice(4);
+          const found = state[k].find((x) => x.name.toLowerCase() === name.toLowerCase());
+          if (found) v = found.id;
+          else { const it = { id: L.uid(), name, icon: LISTS[k].icon }; state[k].push(it); v = it.id; }
+        }
+        rec[LISTS[k].field] = v;
+      }
+      if (!tx && opts.draft?.importedFrom) rec.importedFrom = opts.draft.importedFrom;
       const live = tx && state.transactions.find((x) => x.id === tx.id);
       if (live) Object.assign(live, rec);
-      else state.transactions.push({ id: tx?.id ?? L.uid(), createdAt: tx?.createdAt ?? Date.now(), ...rec });
+      else {
+        const id = tx?.id ?? L.uid();
+        state.transactions.push({ id, createdAt: tx?.createdAt ?? Date.now(), ...rec });
+        opts.onSaved?.(id);
+      }
       save(); closeSheet(); render();
-      toast(tx ? 'Transaction updated' : `${rec.type === 'income' ? 'Income' : 'Expense'} of ${money(amount)} added`);
+      toast(opts.savedToast ?? (tx ? 'Transaction updated' : `${rec.type === 'income' ? 'Income' : 'Expense'} of ${money(amount)} added`));
     },
   });
 }
 
 function itemOptions(key, selected) {
-  return `<option value="">None</option>${state[key].map((it) => `<option value="${esc(it.id)}" ${it.id === selected ? 'selected' : ''}>${esc(`${it.icon} ${it.name}`)}</option>`).join('')}`;
+  const fresh = String(selected || '').startsWith('new:')
+    ? `<option value="${esc(selected)}" selected>${esc(`${LISTS[key].icon} ${selected.slice(4)} (new)`)}</option>` : '';
+  return `<option value="">None</option>${fresh}${state[key].map((it) => `<option value="${esc(it.id)}" ${it.id === selected ? 'selected' : ''}>${esc(`${it.icon} ${it.name}`)}</option>`).join('')}`;
 }
 
 function openItemForm(key, it) {
@@ -852,6 +881,148 @@ function openAccounts() {
   });
 }
 
+// ---------- Uploaded transactions (bank statements) ----------
+
+const pendingUploads = () => state.uploads.filter((u) => u.status === 'pending')
+  .sort((a, b) => b.date.localeCompare(a.date) || (b.uploadedAt ?? 0) - (a.uploadedAt ?? 0) || (a.row ?? 0) - (b.row ?? 0));
+
+function renderUploaded() {
+  const list = pendingUploads();
+  const sum = (type) => list.filter((u) => u.type === type).reduce((n, u) => n + u.amount, 0);
+  return `
+  <header class="bar">
+    ${list.length ? '<button class="link danger-link" data-act="up-delete-all">Delete all</button>' : '<span></span>'}
+    <h1 class="title">Uploaded</h1>
+    <button class="link" data-act="upload-stmt">Upload</button>
+  </header>
+  ${list.length ? `<div class="up-summary">${[`${list.length} to review`, sum('expense') ? `<span class="neg">${money(sum('expense'))}</span> spent` : '',
+    sum('income') ? `<span class="pos">${money(sum('income'))}</span> received` : ''].filter(Boolean).join(' · ')}</div>` : ''}
+  <ul class="list">${list.length ? list.map(upRow).join('') : `<li class="empty up-empty">
+    <p><b>No uploaded transactions</b></p>
+    <p>Upload a statement downloaded from your bank or card website. Its transactions wait here for review:
+      <b>Move</b> lets you edit one and add it to your transactions, <b>Delete</b> removes it.</p>
+    <p>Accepted files: CSV, Excel (.xlsx), OFX and QFX.</p>
+    <button class="btn primary" data-act="upload-stmt">Upload statement</button></li>`}</ul>`;
+}
+
+function upRow(u) {
+  const dup = possibleDuplicate(u, state.transactions);
+  const sub = [L.formatDateLong(u.date), u.source].filter(Boolean).join(' · ');
+  return `<li class="up-row">
+    <div class="up-main">
+      <span class="row-main"><span class="row-title">${esc(u.description || '(no description)')}</span>
+        <span class="row-sub">${esc(sub)}</span>
+        ${dup ? `<span class="up-warn">⚠ Possible duplicate of “${esc(dup.note || catById(dup.categoryId)?.name || 'a transaction')}” on ${esc(L.formatDateLong(dup.date))}</span>` : ''}</span>
+      <span class="row-amount ${u.type === 'income' ? 'pos' : 'neg'}">${u.type === 'income' ? '+' : '−'}${money(u.amount)}</span>
+    </div>
+    <div class="up-actions">
+      <button class="btn small danger" data-act="up-delete" data-id="${esc(u.id)}">Delete</button>
+      <button class="btn small primary" data-act="up-move" data-id="${esc(u.id)}">Move</button>
+    </div>
+  </li>`;
+}
+
+function moveUpload(id) {
+  const u = state.uploads.find((x) => x.id === id && x.status === 'pending');
+  if (!u) return;
+  openTxForm(null, u.type, {
+    draft: suggestDraft(u, state),
+    title: 'Move to Transactions',
+    submitLabel: 'Move to Original Transactions',
+    savedToast: 'Moved to your transactions',
+    onSaved: (txId) => {
+      const live = state.uploads.find((x) => x.id === id);
+      if (live) { live.status = 'moved'; live.transactionId = txId; }
+    },
+  });
+}
+
+$('#stmt-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let parse;
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
+      const rows = await readXlsx(bytes);
+      parse = (o) => statementFromRows(rows, o);
+    } else if (/\.xls$/i.test(file.name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
+      throw new Error('Old .xls files are not supported. Download the statement as CSV, or save it in Excel as .xlsx.');
+    } else if (/\.pdf$/i.test(file.name) || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
+      throw new Error('PDF statements cannot be read. On your bank or card website, download the transactions as CSV, Excel, OFX or QFX instead (often under "Download" or "Export").');
+    } else {
+      const text = new TextDecoder().decode(bytes);
+      if (isOFX(text)) { const res = parseOFX(text); parse = () => res; } else { const rows = parseCSV(text); parse = (o) => statementFromRows(rows, o); }
+    }
+    openUploadPreview(file.name, parse);
+  } catch (err) {
+    openSheet(`<div class="form"><h2>Can't read this statement</h2><p class="sheet-text">${esc(err.message || 'The file could not be read.')}</p>
+      <div class="actions"><button class="btn primary" data-sact="cancel">OK</button></div></div>`, { cancel: closeSheet });
+  }
+});
+
+function openUploadPreview(fileName, parse) {
+  const opts = { dayFirst: false, negativeIs: undefined, accountId: '', payMethodId: '' };
+  const show = () => {
+    const res = parse(opts);
+    if (res.error) {
+      openSheet(`<div class="form"><h2>Can't read this statement</h2><p class="sheet-text">${esc(res.error)}</p>
+        <div class="actions"><button class="btn primary" data-sact="cancel">OK</button></div></div>`, { cancel: closeSheet });
+      return;
+    }
+    if (opts.negativeIs === undefined && res.negativeIs) opts.negativeIs = res.negativeIs;
+    const { fresh, duplicates } = splitNewUploads(res.items, state.uploads);
+    const exp = fresh.filter((i) => i.type === 'expense');
+    const inc = fresh.filter((i) => i.type === 'income');
+    const total = (l) => money(l.reduce((n, i) => n + i.amount, 0));
+    const dates = fresh.map((i) => i.date).sort();
+    const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+    const select = (name, label, options, value) => `<label class="field"><span>${label}</span><select name="${name}">
+      ${options.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+    openSheet(`<div class="form" id="upload-preview">
+      <h2>Upload statement</h2>
+      <p class="sheet-text file-name">${esc(fileName)}</p>
+      <ul class="import-summary">
+        <li class="${fresh.length ? 'ok' : 'bad'}">${fresh.length
+    ? `<b>${plural(fresh.length, 'transaction')} found:</b> ${exp.length} spent (${total(exp)}), ${inc.length} received (${total(inc)})
+          <br><small>${esc(L.formatDateLong(dates[0]))} to ${esc(L.formatDateLong(dates[dates.length - 1]))}</small>`
+    : 'No new transactions in this file.'}</li>
+        ${duplicates ? `<li>${plural(duplicates, 'transaction')} already uploaded before will be skipped.</li>` : ''}
+        ${res.skipped ? `<li><small>${plural(res.skipped, 'line')} that are not transactions (totals, balances, headings) were ignored.</small></li>` : ''}
+      </ul>
+      ${res.signed ? select('negativeIs', 'In this file, negative amounts are:', [['expense', 'Money spent (most bank accounts)'], ['income', 'Money received (some credit cards)']], opts.negativeIs) : ''}
+      ${res.ambiguousDates || opts.dayFirst ? select('dayFirst', `${plural(res.ambiguousDates, 'date')} could be read either way. Dates in this file are:`,
+    [['0', 'Month first (MM/DD/YYYY)'], ['1', 'Day first (DD/MM/YYYY)']], opts.dayFirst ? '1' : '0') : ''}
+      ${state.accounts.length ? select('accountId', 'Account for these transactions (optional)', [['', 'None'], ...state.accounts.map((a) => [a.id, a.name])], opts.accountId) : ''}
+      ${state.payMethods.length ? select('payMethodId', 'Pay method for the spending (optional)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
+      <div class="actions">
+        <button type="button" class="btn" data-sact="cancel">Cancel</button>
+        <button type="button" class="btn primary" data-sact="go" ${fresh.length ? '' : 'disabled'}>Add ${fresh.length || ''} to Uploaded</button>
+      </div></div>`, {
+      cancel: closeSheet,
+      change: (el) => {
+        if (el.name === 'dayFirst') opts.dayFirst = el.value === '1';
+        else if (el.name in opts) opts[el.name] = el.value;
+        show();
+      },
+      go: () => {
+        const now = Date.now();
+        fresh.forEach((it) => state.uploads.push({
+          id: L.uid(), status: 'pending', date: it.date, amount: it.amount, type: it.type, description: it.description,
+          bankCategory: it.bankCategory || '', source: fileName, uploadedAt: now, row: it.row,
+          accountId: opts.accountId || null, payMethodId: it.type === 'expense' ? (opts.payMethodId || null) : null,
+        }));
+        save(); closeSheet();
+        ui.tab = 'uploaded';
+        render();
+        toast(`${plural(fresh.length, 'transaction')} added to Uploaded`);
+      },
+    });
+  };
+  show();
+}
+
 // ---------- Import / export ----------
 
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -872,13 +1043,15 @@ function downloadSample() {
 function openFiles() {
   const choice = (act, title, sub) => `<button class="choice" data-sact="${act}"><span><b>${title}</b><br><small>${sub}</small></span><span aria-hidden="true">›</span></button>`;
   openSheet(`<div class="form"><h2>Import / Export</h2><div class="choices">
-    ${choice('import', 'Import from Excel or CSV', 'Add expenses and income from a .xlsx or .csv file')}
+    ${choice('statement', 'Upload bank statement', 'Read a statement into Uploaded, to review before adding')}
+    ${choice('import', 'Import filled-in Excel or CSV', 'Adds rows straight to your transactions (use the sample layout)')}
     ${choice('sample', 'Download sample Excel', 'A template with dropdowns for your categories and lists')}
     ${choice('xlsx', 'Export this view to Excel', `${esc(range().label)}, with the current filters`)}
     ${choice('csv', 'Export this view to CSV', 'For other apps and spreadsheets')}
     </div><div class="actions"><button class="btn" data-sact="cancel">Close</button></div></div>`, {
     cancel: closeSheet,
     import: () => { closeSheet(); $('#tx-file').click(); },
+    statement: () => { closeSheet(); $('#stmt-file').click(); },
     sample: () => { closeSheet(); downloadSample(); },
     xlsx: () => { closeSheet(); actions['export-xlsx'](); },
     csv: () => { closeSheet(); actions['export-csv'](); },
@@ -1092,6 +1265,7 @@ function openHelp() {
     <ul>
       <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods.</li>
       <li>Tap a category on the summary to see its transactions.</li>
+      <li><b>Uploaded</b>: upload a bank or card statement (CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
@@ -1198,6 +1372,20 @@ const actions = {
   sort: () => openChoices('Sort transactions', Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
     ui.sort, (v) => { ui.sort = v; render(); }),
   files: openFiles,
+  'upload-stmt': () => $('#stmt-file').click(),
+  'up-move': (el) => moveUpload(el.dataset.id),
+  'up-delete': (el) => {
+    const u = state.uploads.find((x) => x.id === el.dataset.id);
+    if (!u) return;
+    u.status = 'deleted'; // kept (hidden) so uploading the same statement again does not bring it back
+    save(); render(); toast('Deleted from Uploaded');
+  },
+  'up-delete-all': () => {
+    const list = pendingUploads();
+    if (!confirm(`Delete all ${list.length} uploaded transactions? None of them will be added to your transactions.`)) return;
+    list.forEach((u) => { u.status = 'deleted'; });
+    save(); render(); toast('Uploaded list cleared');
+  },
   'import-tx': () => $('#tx-file').click(),
   'sample-xlsx': downloadSample,
   'export-csv': () => {
