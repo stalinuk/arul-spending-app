@@ -15,6 +15,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 - **Main Category, Shop and Pay Method**: extra dropdowns on expenses. Each list has its own page on the Categories tab
   to add, rename, reorder, sort and delete values. Choosing a category suggests the main category last used with it.
   Reports can group expenses by any of them, and CSV exports include them.
+- **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time,
   each with a table. Reports have their own Week / Month / Quarter / Year / All switch (remembered, separate from the
   Spending screen). The yearly cash-flow table lists every month with income, expense and net, plus totals and a monthly average.

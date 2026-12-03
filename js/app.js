@@ -300,7 +300,8 @@ function txRow(t) {
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
-      <span class="row-sub">${esc(details.join(' · '))}</span></span>
+      <span class="row-sub">${esc(details.join(' · '))}</span>
+      ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
     <span class="chev" aria-hidden="true">›</span>
   </button></li>`;
@@ -661,7 +662,7 @@ function defaultDate() {
  */
 function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
-    type, amount: '', categoryId: ui.categoryId || '', accountId: ui.accountId || state.accounts[0]?.id || '', date: defaultDate(), note: '',
+    type, amount: '', categoryId: ui.categoryId || '', accountId: ui.accountId || state.accounts[0]?.id || '', date: defaultDate(), note: '', comments: '',
     mainCategoryId: '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
@@ -686,6 +687,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === t.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
     </select></label>
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional"></label>
+    <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
+      placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
     <div class="actions">
       ${tx ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
       <button type="button" class="btn" data-sact="cancel">Cancel</button>
@@ -721,6 +724,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         accountId: fd.get('accountId') || null,
         date: String(fd.get('date')),
         note: String(fd.get('note') || '').trim(),
+        comments: String(fd.get('comments') || '').trim(),
       };
       for (const k of LIST_KEYS) {
         let v = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
@@ -1301,7 +1305,7 @@ function openHelp() {
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
-      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
+      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>

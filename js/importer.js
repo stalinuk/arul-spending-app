@@ -3,7 +3,7 @@
 
 import { serialToISO } from './xlsx.js';
 
-export const COLUMNS = ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note'];
+export const COLUMNS = ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note', 'Comments'];
 
 const HEADERS = {
   date: ['date', 'transaction date', 'txn date', 'posted date'],
@@ -15,6 +15,7 @@ const HEADERS = {
   payMethod: ['pay method', 'paymethod', 'payment method', 'payment', 'paid by', 'payment type'],
   account: ['account', 'account name'],
   note: ['note', 'notes', 'description', 'memo', 'details'],
+  comments: ['comments', 'comment', 'remarks', 'remark'],
 };
 
 // Spreadsheet column -> app list.
@@ -166,6 +167,7 @@ export function planImport(rows, state, options = {}) {
     const amount = Math.round(Math.abs(amountRaw) * 100) / 100;
     const category = text(get(row, 'category'));
     const note = text(get(row, 'note'));
+    const comments = text(get(row, 'comments'));
     const refs = {
       categoryId: ref(cats, catKey(type, category), category, 'categories', { type }),
       accountId: ref(lists.accounts, norm(text(get(row, 'account'))), text(get(row, 'account')), 'accounts'),
@@ -179,7 +181,7 @@ export function planImport(rows, state, options = {}) {
       duplicates++;
       if (opts.skipDuplicates) continue;
     }
-    out.push({ row: rowNo, date: d.iso, type, amount, note, refs });
+    out.push({ row: rowNo, date: d.iso, type, amount, note, comments, refs });
   }
 
   const totals = { expense: 0, income: 0, expenseCount: 0, incomeCount: 0 };
@@ -225,6 +227,7 @@ export function applyImport(state, plan, uid) {
       accountId: resolve('accounts', r.refs.accountId),
       date: r.date,
       note: r.note,
+      comments: r.comments ?? '',
     };
     for (const f of LIST_FIELDS) t[f.field] = r.type === 'expense' ? resolve(f.list, r.refs[f.field]) : null;
     state.transactions.push(t);
@@ -234,7 +237,7 @@ export function applyImport(state, plan, uid) {
 
 // ---------- Workbooks ----------
 
-const WIDTHS = [12, 10, 12, 22, 18, 18, 16, 16, 34];
+const WIDTHS = [12, 10, 12, 22, 18, 18, 16, 16, 34, 44];
 
 /** Sheets for buildXlsx: Transactions (with dropdowns), Lists and, for the sample, Instructions. */
 export function workbookSheets(state, txns, { sample = false, today = new Date() } = {}) {
@@ -258,7 +261,7 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
   const rowFor = (t) => [
     { date: t.date }, t.type === 'income' ? 'Income' : 'Expense', { amount: Number(t.amount) || 0 },
     byId(state.categories, t.categoryId), byId(state.mainCategories, t.mainCategoryId), byId(state.shops, t.shopId),
-    byId(state.payMethods, t.payMethodId), byId(state.accounts, t.accountId), t.note ?? '',
+    byId(state.payMethods, t.payMethodId), byId(state.accounts, t.accountId), t.note ?? '', t.comments ?? '',
   ];
 
   let dataRows;
@@ -271,7 +274,7 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
     const acc = state.accounts?.[0]?.name ?? '';
     dataRows = [
       [{ date: day(-2) }, 'Expense', { amount: 42.5 }, pick(expense, 'Groceries'), pick(state.mainCategories, 'Food'),
-        pick(state.shops, 'Supermarket'), pick(state.payMethods, 'Debit Card'), acc, 'Weekly shop'],
+        pick(state.shops, 'Supermarket'), pick(state.payMethods, 'Debit Card'), acc, 'Weekly shop', 'Bought extra for the weekend party'],
       [{ date: day(-1) }, 'Income', { amount: 3600 }, pick(income, 'Salary'), '', '', '', acc, 'Monthly salary'],
       [{ date: day(0) }, 'Expense', { amount: 38.2 }, pick(expense, 'Fuel'), pick(state.mainCategories, 'Transport'),
         pick(state.shops, 'Petrol Station'), pick(state.payMethods, 'Credit Card'), acc, ''],
@@ -304,7 +307,8 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
       'Amount: a positive number, without the currency symbol.',
       'Category, Main Category, Shop, Pay Method and Account: choose from the dropdown, or type a new name. New names are added to the app when you import (you can turn this off in the preview).',
       'Main Category, Shop and Pay Method are only used for expenses.',
-      'Note: optional.',
+      'Note: optional, a short description shown in the list.',
+      'Comments: optional, any longer details.',
       'Then open the app: Transactions → Import/Export → Import from Excel or CSV, and choose this file. You will see a preview before anything is added.',
       'Rows that match a transaction already in the app (same date, type, amount, category and note) are skipped, so importing the same file twice is safe.',
     ];

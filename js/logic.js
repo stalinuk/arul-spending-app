@@ -200,11 +200,11 @@ export function toCSV(txns, categories, accounts, { mainCategories = [], shops =
   const main = names(mainCategories);
   const shop = names(shops);
   const pay = names(payMethods);
-  const rows = [['Date', 'Type', 'Main Category', 'Category', 'Shop', 'Pay Method', 'Account', 'Amount', 'Note']];
+  const rows = [['Date', 'Type', 'Main Category', 'Category', 'Shop', 'Pay Method', 'Account', 'Amount', 'Note', 'Comments']];
   for (const t of txns) {
     rows.push([t.date, t.type === 'income' ? 'Income' : 'Expense', main.get(t.mainCategoryId) ?? '',
       cat.get(t.categoryId) ?? 'Uncategorized', shop.get(t.shopId) ?? '', pay.get(t.payMethodId) ?? '',
-      acc.get(t.accountId) ?? '', round2(t.amount).toFixed(2), t.note ?? '']);
+      acc.get(t.accountId) ?? '', round2(t.amount).toFixed(2), t.note ?? '', t.comments ?? '']);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

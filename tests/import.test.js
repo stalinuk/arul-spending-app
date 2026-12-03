@@ -128,8 +128,9 @@ test('sample workbook round-trips through the xlsx writer and reader', async () 
   assert.match(sheet1, /<formula1>&quot;Expense,Income&quot;<\/formula1>/);
 
   const rows = await readXlsx(bytes);
-  assert.deepEqual(rows[0], ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note']);
-  assert.deepEqual(rows[1], [isoToSerial('2026-11-30'), 'Expense', 42.5, 'Groceries', 'Food', 'Supermarket', 'Debit Card', 'Bank Account', 'Weekly shop']);
+  assert.deepEqual(rows[0], ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note', 'Comments']);
+  assert.deepEqual(rows[1], [isoToSerial('2026-11-30'), 'Expense', 42.5, 'Groceries', 'Food', 'Supermarket', 'Debit Card', 'Bank Account', 'Weekly shop', 'Bought extra for the weekend party']);
+  assert.equal(planImport(rows, s).rows[0].comments, 'Bought extra for the weekend party');
   const lists = await readXlsx(bytes, 'lists');
   assert.deepEqual(lists.map((r) => r[0]), ['Category', 'Groceries', 'Fuel', 'Salary']);
 

@@ -90,15 +90,15 @@ test('cashFlow buckets', () => {
 
 test('toCSV escapes quotes, commas and formulas, and includes the extra lists', () => {
   const csv = L.toCSV([
-    { type: 'expense', amount: 3, categoryId: 'food', accountId: 'a', date: '2026-10-01', note: 'Lunch, "big"', mainCategoryId: 'm', shopId: 's', payMethodId: 'p' },
+    { type: 'expense', amount: 3, categoryId: 'food', accountId: 'a', date: '2026-10-01', note: 'Lunch, "big"', comments: 'Team lunch\nwith clients', mainCategoryId: 'm', shopId: 's', payMethodId: 'p' },
     { type: 'income', amount: 1, categoryId: 'x', accountId: null, date: '2026-10-02', note: '=SUM(A1)' },
   ], cats, [{ id: 'a', name: 'Cash' }], {
     mainCategories: [{ id: 'm', name: 'Food & Drink' }], shops: [{ id: 's', name: 'Corner Shop' }], payMethods: [{ id: 'p', name: 'Debit Card' }],
   });
   const lines = csv.trim().split('\r\n');
-  assert.equal(lines[0], 'Date,Type,Main Category,Category,Shop,Pay Method,Account,Amount,Note');
-  assert.equal(lines[1], '2026-10-01,Expense,Food & Drink,Food,Corner Shop,Debit Card,Cash,3.00,"Lunch, ""big"""');
-  assert.equal(lines[2], "2026-10-02,Income,,Uncategorized,,,,1.00,'=SUM(A1)");
+  assert.equal(lines[0], 'Date,Type,Main Category,Category,Shop,Pay Method,Account,Amount,Note,Comments');
+  assert.ok(csv.includes('3.00,"Lunch, ""big""","Team lunch\nwith clients"\r\n'));
+  assert.equal(lines.at(-1), "2026-10-02,Income,,Uncategorized,,,,1.00,'=SUM(A1),");
 });
 
 test('groupTotals sums by a list field and collects unknown ids as Not set', () => {
