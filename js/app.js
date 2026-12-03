@@ -319,13 +319,14 @@ function txRow(t) {
   if (t.type === 'expense') {
     ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
   }
-  return `<li class="tx-item"><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
+  return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
       <span class="row-sub">${esc(details.join(' · '))}</span>
       ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
-  </button><button class="copy-btn" data-act="copy-tx" data-id="${esc(t.id)}" aria-label="Copy this transaction to next month">⧉ Copy</button></li>`;
+    <span class="chev" aria-hidden="true">›</span>
+  </button></li>`;
 }
 
 const listTabs = () => `<div class="subbar center"><div class="seg tabs4" role="tablist" aria-label="List to manage">
@@ -716,6 +717,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional"></label>
     <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
+    ${tx ? '<button type="button" class="btn copy-wide" data-sact="copy">⧉ Copy to next month</button>' : ''}
     <div class="actions">
       ${tx ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
       <button type="button" class="btn" data-sact="cancel">Cancel</button>
@@ -723,6 +725,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
   </form>`, {
     cancel: closeSheet,
+    copy: () => copyTx(tx.id),
     'year-down': () => shiftYear(-1),
     'year-up': () => shiftYear(1),
     delete: () => {
@@ -1312,7 +1315,7 @@ function openHelp() {
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
-      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it, or tap <b>Copy</b> to add the same transaction a month later (you can change it before saving).</li>
+      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
@@ -1411,7 +1414,6 @@ const actions = {
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
   drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
   'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; render(); },
-  'copy-tx': (el) => copyTx(el.dataset.id),
   'add-tx': (el) => openTxForm(null, el.dataset.type),
   'edit-tx': (el) => openTxForm(state.transactions.find((t) => t.id === el.dataset.id)),
   sort: () => openChoices('Sort transactions', Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),

@@ -291,24 +291,6 @@ button:disabled { opacity: .35; cursor: default; }
 .row-sub { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-amount { font-size: 19px; white-space: nowrap; }
 .chev { color: var(--muted); font-size: 24px; }
-/* Copy sits inside the transaction, under its amount. It is a separate button laid over the row. */
-.list > li.tx-item { position: relative; }
-.tx-item .row { min-height: 72px; align-items: flex-start; padding-top: 10px; padding-bottom: 10px; }
-.tx-item .row-icon { align-self: center; }
-.tx-item .row-amount { min-width: 80px; text-align: right; }
-.copy-btn {
-  position: absolute;
-  right: 16px;
-  bottom: 9px;
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface2);
-  color: var(--accent);
-  font-size: 13px;
-  line-height: 1.2;
-}
-.copy-btn:active { background: var(--line); }
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 
@@ -488,6 +470,8 @@ button:disabled { opacity: .35; cursor: default; }
 .icons input:focus-visible + span { outline: 2px dashed var(--accent); }
 
 .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.btn.copy-wide { display: block; width: 100%; margin-top: 18px; border: 1px solid var(--line); color: var(--accent); }
+.btn.copy-wide:active { background: var(--line); }
 .btn {
   padding: 10px 18px;
   border-radius: 10px;

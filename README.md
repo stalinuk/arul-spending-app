@@ -15,7 +15,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 - **Main Category, Shop and Pay Method**: extra dropdowns on expenses. Each list has its own page on the Categories tab
   to add, rename, reorder, sort and delete values. Choosing a category suggests the main category last used with it.
   Reports can group expenses by any of them, and CSV exports include them.
-- **Transactions screen**: filter by **Main Category**, **Category**, or both. Each transaction has a **Copy** button that
+- **Transactions screen**: filter by **Main Category**, **Category**, or both. Opening a transaction shows a **Copy to next month** button that
   opens the same transaction dated one month later, to edit and save (or cancel). There are no accounts: the app tracks
   spending by category, main category, shop and pay method.
 - **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
