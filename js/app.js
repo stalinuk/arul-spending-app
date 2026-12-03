@@ -716,8 +716,10 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       <label><input type="radio" name="type" value="expense" ${t.type !== 'income' ? 'checked' : ''}><span>Expense</span></label>
       <label><input type="radio" name="type" value="income" ${t.type === 'income' ? 'checked' : ''}><span>Income</span></label>
     </div>
+    <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off" ${tx || opts.draft ? '' : 'autofocus'}>
+      <small class="field-hint rule-hint" aria-live="polite">${lastRule ? esc(`Filled in by the rule “${L.findRule(state.rules, t.note).text}”`) : ''}</small></label>
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
-      <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx || opts.draft ? '' : 'autofocus'}></label>
+      <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}"></label>
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
     ${listField('mainCategories')}
     ${listField('shops')}
@@ -729,8 +731,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         <button type="button" class="year-btn" data-sact="year-up" aria-label="One year later">+</button>
       </div><small class="field-hint">− / + change the year</small></div>`
     : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
-    <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off">
-      <small class="field-hint rule-hint" aria-live="polite">${lastRule ? esc(`Filled in by the rule “${L.findRule(state.rules, t.note).text}”`) : ''}</small></label>
     <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
     ${tx ? '<button type="button" class="btn copy-wide" data-sact="copy">⧉ Copy to next month</button>' : ''}
