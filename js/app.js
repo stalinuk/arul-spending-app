@@ -129,8 +129,8 @@ const ui = {
   offset: 0,
   catType: 'expense',
   sort: 'date-desc',
-  accountId: '',
-  categoryId: null,
+  mainCategoryId: null, // Transactions filter: null = all, '' = not set
+  categoryId: null, // Transactions filter: null = all, '' = uncategorized
   editCats: false,
   listView: 'categories',
   showIncome: false,
@@ -256,12 +256,39 @@ function boardRow(c, type, factor) {
     <span>${esc(c.name)}</span><span>${money(c.amount)}</span>${extra}</button>`;
 }
 
-function renderTransactions() {
-  let txns = periodTxns({ accountId: ui.accountId || null });
+/** The period's transactions, narrowed by the Main Category and Category filters (both may be set). */
+function filteredTxns() {
+  let txns = periodTxns();
+  if (ui.mainCategoryId !== null) txns = txns.filter((t) => t.type === 'expense' && (t.mainCategoryId ?? '') === ui.mainCategoryId);
   if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
+  return txns;
+}
+
+function filterSelects() {
+  const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
+  const cats = (type) => state.categories.filter((c) => c.type === type)
+    .map((c) => opt(c.id, `${c.icon} ${c.name}`, c.id === ui.categoryId)).join('');
+  const expenseOnly = ui.mainCategoryId !== null; // main categories are only used for expenses
+  return `<div class="filter-row">
+    <select class="filter-select" data-change="main-filter" aria-label="Filter by main category">
+      ${opt('*', 'All main categories', ui.mainCategoryId === null)}
+      ${state.mainCategories.map((m) => opt(m.id, `${m.icon ?? ''} ${m.name}`.trim(), m.id === ui.mainCategoryId)).join('')}
+      ${opt('', 'No main category', ui.mainCategoryId === '')}
+    </select>
+    <select class="filter-select" data-change="cat-filter" aria-label="Filter by category">
+      ${opt('*', 'All categories', ui.categoryId === null)}
+      <optgroup label="Expense">${cats('expense')}</optgroup>
+      ${expenseOnly ? '' : `<optgroup label="Income">${cats('income')}</optgroup>`}
+      ${opt('', 'Uncategorized', ui.categoryId === '')}
+    </select>
+  </div>`;
+}
+
+function renderTransactions() {
+  const txns = filteredTxns();
   const sum = L.summarize(txns, state.categories);
   const list = L.sortTransactions(txns, ui.sort);
-  const cat = ui.categoryId !== null ? catById(ui.categoryId) : null;
+  const filtered = ui.mainCategoryId !== null || ui.categoryId !== null;
 
   return `
   <header class="bar">
@@ -270,20 +297,17 @@ function renderTransactions() {
     <button class="link plus" data-act="add-tx" data-type="expense" aria-label="Add transaction">+</button>
   </header>
   <div class="subbar" data-swipe>
-    <select class="account-select" data-change="account" aria-label="Filter by account">
-      <option value="">All accounts</option>
-      ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === ui.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
-    </select>
+    <span class="subbar-side">${filtered ? '<button class="link small" data-act="clear-filters">Clear filters</button>' : ''}</span>
     ${arrows()}
-    <button class="link small" data-act="files">Import/Export</button>
+    <button class="link small subbar-side right" data-act="files">Import/Export</button>
   </div>
-  ${ui.categoryId !== null ? `<div class="chip-row"><button class="chip" data-act="clear-cat">${esc(cat ? `${cat.icon} ${cat.name}` : 'Uncategorized')} ✕</button></div>` : ''}
+  ${filterSelects()}
   <div class="totals">
     <div class="totals-in">${money(sum.income)}</div>
     <div class="totals-out">${money(sum.expense)}</div>
   </div>
   <ul class="list">
-    ${list.length ? list.map(txRow).join('') : '<li class="empty">No transactions in this period. Tap + to add one.</li>'}
+    ${list.length ? list.map(txRow).join('') : `<li class="empty">${filtered ? 'No transactions match these filters in this period.' : 'No transactions in this period. Tap + to add one.'}</li>`}
   </ul>`;
 }
 
@@ -296,15 +320,14 @@ function txRow(t) {
   if (t.type === 'expense') {
     ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
   }
-  if (state.accounts.length > 1 && accById(t.accountId)) details.push(accById(t.accountId).name);
-  return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
+  return `<li class="tx-item"><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
       <span class="row-sub">${esc(details.join(' · '))}</span>
       ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
-    <span class="chev" aria-hidden="true">›</span>
-  </button></li>`;
+  </button><button class="copy-btn" data-act="copy-tx" data-id="${esc(t.id)}" aria-label="Copy this transaction to next month">
+    <span aria-hidden="true">⧉</span><small>Copy</small></button></li>`;
 }
 
 const listTabs = () => `<div class="subbar center"><div class="seg tabs4" role="tablist" aria-label="List to manage">
@@ -662,8 +685,8 @@ function defaultDate() {
  */
 function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
-    type, amount: '', categoryId: ui.categoryId || '', accountId: ui.accountId || state.accounts[0]?.id || '', date: defaultDate(), note: '', comments: '',
-    mainCategoryId: '', shopId: '', payMethodId: '', ...(opts.draft || {}),
+    type, amount: '', categoryId: ui.categoryId || '', accountId: null, date: defaultDate(), note: '', comments: '',
+    mainCategoryId: ui.mainCategoryId || '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
@@ -682,10 +705,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     ${listField('shops')}
     ${listField('payMethods')}
     <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>
-    <label class="field"><span>Account</span><select name="accountId">
-      <option value="">None</option>
-      ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === t.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
-    </select></label>
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional"></label>
     <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
@@ -721,7 +740,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         type: fd.get('type') === 'income' ? 'income' : 'expense',
         amount,
         categoryId: fd.get('categoryId') || null,
-        accountId: fd.get('accountId') || null,
         date: String(fd.get('date')),
         note: String(fd.get('note') || '').trim(),
         comments: String(fd.get('comments') || '').trim(),
@@ -741,7 +759,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       if (live) Object.assign(live, rec);
       else {
         const id = tx?.id ?? L.uid();
-        state.transactions.push({ id, createdAt: tx?.createdAt ?? Date.now(), ...rec });
+        state.transactions.push({ id, createdAt: tx?.createdAt ?? Date.now(), accountId: t.accountId ?? null, ...rec });
         opts.onSaved?.(id);
       }
       save(); closeSheet(); render();
@@ -875,7 +893,6 @@ function openAccounts() {
       if (!confirm(`Delete “${a.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no account.` : ''}`)) return;
       state.accounts = state.accounts.filter((x) => x.id !== a.id);
       state.transactions.forEach((t) => { if (t.accountId === a.id) t.accountId = null; });
-      if (ui.accountId === a.id) ui.accountId = '';
       save(); openAccounts();
     },
     submit: (form) => {
@@ -999,6 +1016,19 @@ function askPdfPassword(wrong) {
   });
 }
 
+/** Copy: the form opens with the same details dated one month later; nothing is saved until Save. */
+function copyTx(id) {
+  const src = state.transactions.find((t) => t.id === id);
+  if (!src) return;
+  const { id: _id, createdAt, updatedAt, importedFrom, ...fields } = src;
+  openTxForm(null, src.type, {
+    draft: { ...fields, date: L.addMonths(src.date, 1) },
+    title: `Copy ${src.type === 'income' ? 'Income' : 'Expense'}`,
+    submitLabel: 'Save copy',
+    savedToast: `Copied to ${L.formatDateLong(L.addMonths(src.date, 1))}`,
+  });
+}
+
 function openUploadPreview(fileName, parse) {
   const opts = { dayFirst: false, negativeIs: undefined, accountId: '', payMethodId: '' };
   const show = () => {
@@ -1031,7 +1061,6 @@ function openUploadPreview(fileName, parse) {
       ${res.signed ? select('negativeIs', 'In this file, negative amounts are:', [['expense', 'Money spent (most bank accounts)'], ['income', 'Money received (some credit cards)']], opts.negativeIs) : ''}
       ${res.ambiguousDates || opts.dayFirst ? select('dayFirst', `${plural(res.ambiguousDates, 'date')} could be read either way. Dates in this file are:`,
     [['0', 'Month first (MM/DD/YYYY)'], ['1', 'Day first (DD/MM/YYYY)']], opts.dayFirst ? '1' : '0') : ''}
-      ${state.accounts.length ? select('accountId', 'Account for these transactions (optional)', [['', 'None'], ...state.accounts.map((a) => [a.id, a.name])], opts.accountId) : ''}
       ${state.payMethods.length ? select('payMethodId', 'Pay method for the spending (optional)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
       <div class="actions">
         <button type="button" class="btn" data-sact="cancel">Cancel</button>
@@ -1067,9 +1096,7 @@ const fileLabel = () => range().label.replace(/[^\w-]+/g, '-');
 
 /** The transactions currently shown on the Transactions tab, in display order. */
 function viewTxns() {
-  let txns = periodTxns({ accountId: ui.accountId || null });
-  if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
-  return L.sortTransactions(txns, ui.sort);
+  return L.sortTransactions(filteredTxns(), ui.sort);
 }
 
 function downloadSample() {
@@ -1305,7 +1332,8 @@ function openHelp() {
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
-      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it.</li>
+      <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it, or tap <b>Copy</b> to add the same transaction a month later (you can change it before saving).</li>
+      <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
@@ -1402,8 +1430,9 @@ const actions = {
   back: () => { ui.tab = 'spending'; ui.reportAuto = false; render(); },
   rep: (el) => { ui.report[el.dataset.k] = el.dataset.v; render(); },
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
-  drill: (el) => { ui.categoryId = el.dataset.id; ui.tab = 'transactions'; render(); },
-  'clear-cat': () => { ui.categoryId = null; render(); },
+  drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
+  'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; render(); },
+  'copy-tx': (el) => copyTx(el.dataset.id),
   'add-tx': (el) => openTxForm(null, el.dataset.type),
   'edit-tx': (el) => openTxForm(state.transactions.find((t) => t.id === el.dataset.id)),
   sort: () => openChoices('Sort transactions', Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
@@ -1507,7 +1536,7 @@ const actions = {
   },
   erase: () => {
     if (!confirm(`Erase all transactions, categories and settings?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
-    state = defaultState(); ui.offset = 0; ui.accountId = ''; ui.categoryId = null;
+    state = defaultState(); ui.offset = 0; ui.mainCategoryId = null; ui.categoryId = null;
     save(); render(); toast('All data erased');
   },
 };
@@ -1532,7 +1561,12 @@ document.addEventListener('change', (e) => {
   if (e.target.closest('#sheet')) return;
   const { setting, change } = e.target.dataset;
   if (setting) { state.settings[setting] = e.target.checked; save(); render(); }
-  if (change === 'account') { ui.accountId = e.target.value; render(); }
+  if (change === 'main-filter') {
+    ui.mainCategoryId = e.target.value === '*' ? null : e.target.value;
+    if (ui.mainCategoryId !== null && ui.categoryId && catById(ui.categoryId)?.type === 'income') ui.categoryId = null;
+    render();
+  }
+  if (change === 'cat-filter') { ui.categoryId = e.target.value === '*' ? null : e.target.value; render(); }
 });
 
 // Swipe left/right on the summary, list header or report to change period.

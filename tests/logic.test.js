@@ -121,3 +121,11 @@ test('auth hashing matches Node PBKDF2 and the stored hash is well-formed', asyn
   assert.ok(sameHex(expected, expected));
   assert.ok(!sameHex(expected, expected.replace(/.$/, (c) => (c === '0' ? '1' : '0'))));
 });
+
+test('addMonths keeps the day, or the last day of a shorter month', () => {
+  assert.equal(L.addMonths('2026-12-15', 1), '2027-01-15');
+  assert.equal(L.addMonths('2026-01-31', 1), '2026-02-28');
+  assert.equal(L.addMonths('2028-01-31', 1), '2028-02-29');
+  assert.equal(L.addMonths('2026-03-31', -1), '2026-02-28');
+  assert.equal(L.addMonths('2026-05-31', 13), '2027-06-30');
+});

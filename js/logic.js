@@ -19,6 +19,14 @@ export function parseISO(s) {
   return new Date(y, m - 1, d);
 }
 
+/** The same day n months later (or earlier), kept within the month: 31 Jan + 1 month = 28/29 Feb. */
+export function addMonths(iso, n) {
+  const [y, m, d] = String(iso).split('-').map(Number);
+  const first = new Date(y, m - 1 + n, 1);
+  const last = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  return toISO(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
+}
+
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }
