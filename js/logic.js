@@ -188,15 +188,17 @@ export function comparePeriods(unit, txns, today = new Date(), { hideFuture = fa
 export function compareTotals(txnsA, txnsB, field, items, emptyName = 'Not set') {
   const a = new Map(groupTotals(txnsA, field, items, emptyName).map((r) => [r.id, r]));
   const b = new Map(groupTotals(txnsB, field, items, emptyName).map((r) => [r.id, r]));
-  const pct = (x, y) => (x ? round2(((y - x) / x) * 100) : null);
+  // The change compares sizes, so expenses saved as negative numbers (-300 → -500) still read as $200 more.
+  const pct = (x, y) => (x ? round2(((Math.abs(y) - Math.abs(x)) / Math.abs(x)) * 100) : null);
+  const diff = (x, y) => round2(Math.abs(y) - Math.abs(x));
   const rows = [...new Set([...a.keys(), ...b.keys()])].map((id) => {
     const ra = a.get(id); const rb = b.get(id);
     const va = ra?.amount ?? 0; const vb = rb?.amount ?? 0;
-    return { id, name: (ra ?? rb).name, icon: (ra ?? rb).icon, a: va, b: vb, diff: round2(vb - va), pct: pct(va, vb) };
+    return { id, name: (ra ?? rb).name, icon: (ra ?? rb).icon, a: va, b: vb, diff: diff(va, vb), pct: pct(va, vb) };
   }).sort((x, y) => Math.max(Math.abs(y.a), Math.abs(y.b)) - Math.max(Math.abs(x.a), Math.abs(x.b)) || x.name.localeCompare(y.name));
   const ta = round2(rows.reduce((n, r) => n + r.a, 0));
   const tb = round2(rows.reduce((n, r) => n + r.b, 0));
-  return { rows, total: { a: ta, b: tb, diff: round2(tb - ta), pct: pct(ta, tb) } };
+  return { rows, total: { a: ta, b: tb, diff: diff(ta, tb), pct: pct(ta, tb) } };
 }
 
 /**

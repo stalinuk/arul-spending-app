@@ -216,3 +216,10 @@ test('summarize: biggest amounts first and balance from sizes, even with negativ
   assert.equal(s.balance, 0);
   assert.equal(L.summarize([t('expense', 100, 'a'), t('income', 100, 'd')], []).balance, 0);
 });
+
+test('compareTotals: the change compares sizes when amounts are negative', () => {
+  const t = (amount, categoryId) => ({ type: 'expense', amount, categoryId, date: '2026-12-01' });
+  const { rows, total } = L.compareTotals([t(-300, 'r'), t(-100, 'f')], [t(-500, 'r'), t(-80, 'f')], 'categoryId', [{ id: 'r', name: 'Rent' }, { id: 'f', name: 'Fuel' }]);
+  assert.deepEqual(rows.map((r) => [r.name, r.a, r.b, r.diff, r.pct]), [['Rent', -300, -500, 200, 66.67], ['Fuel', -100, -80, -20, -20]]);
+  assert.deepEqual([total.diff, total.pct], [180, 45]);
+});
