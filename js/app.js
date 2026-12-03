@@ -325,8 +325,7 @@ function txRow(t) {
       <span class="row-sub">${esc(details.join(' · '))}</span>
       ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
-  </button><button class="copy-btn" data-act="copy-tx" data-id="${esc(t.id)}" aria-label="Copy this transaction to next month">
-    <span aria-hidden="true">⧉</span><small>Copy</small></button></li>`;
+  </button><button class="copy-btn" data-act="copy-tx" data-id="${esc(t.id)}" aria-label="Copy this transaction to next month">⧉ Copy</button></li>`;
 }
 
 const listTabs = () => `<div class="subbar center"><div class="seg tabs4" role="tablist" aria-label="List to manage">
@@ -677,9 +676,15 @@ function defaultDate() {
 }
 
 /**
- * opts (optional): { draft: prefilled fields for a new transaction, title, submitLabel, savedToast,
+ * opts (optional): { draft: prefilled fields for a new transaction, title, submitLabel, savedToast, yearButtons,
  *   onSaved(newId): called before saving, e.g. to mark an uploaded line as moved }
  */
+/** Moves the date in the open transaction form by whole years (29 Feb becomes 28 Feb when needed). */
+function shiftYear(n) {
+  const input = $('#tx-form [name=date]');
+  if (input?.value) input.value = L.addMonths(input.value, 12 * n);
+}
+
 function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
     type, amount: '', categoryId: ui.categoryId || '', date: defaultDate(), note: '', comments: '',
@@ -701,7 +706,13 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.type, t.categoryId)}</select></label>
     ${listField('shops')}
     ${listField('payMethods')}
-    <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>
+    ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date</label>
+      <div class="date-year">
+        <button type="button" class="year-btn" data-sact="year-down" aria-label="One year earlier">−</button>
+        <input id="tx-date" name="date" type="date" required value="${esc(t.date)}">
+        <button type="button" class="year-btn" data-sact="year-up" aria-label="One year later">+</button>
+      </div><small class="field-hint">− / + change the year</small></div>`
+    : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional"></label>
     <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
@@ -712,6 +723,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
   </form>`, {
     cancel: closeSheet,
+    'year-down': () => shiftYear(-1),
+    'year-up': () => shiftYear(1),
     delete: () => {
       if (!confirm('Delete this transaction?')) return;
       state.transactions = state.transactions.filter((x) => x.id !== tx.id);
@@ -910,6 +923,7 @@ function moveUpload(id) {
     draft: suggestDraft(u, state),
     title: 'Move to Transactions',
     submitLabel: 'Move to Original Transactions',
+    yearButtons: true,
     savedToast: 'Moved to your transactions',
     onSaved: (txId) => {
       const live = state.uploads.find((x) => x.id === id);
