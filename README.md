@@ -12,6 +12,9 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 - **Transactions**: add, edit and delete income and expenses with amount, category, date, account and note.
   Sort by date or amount, filter by account, and export the current view to CSV.
 - **Categories**: separate expense and income lists with emoji icons. Add, rename, reorder, sort A–Z and delete.
+- **Main Category, Shop and Pay Method**: extra dropdowns on expenses. Each list has its own page on the Categories tab
+  to add, rename, reorder, sort and delete values. Choosing a category suggests the main category last used with it.
+  Reports can group expenses by any of them, and CSV exports include them.
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,

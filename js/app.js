@@ -5,8 +5,16 @@ const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
   '#1ab7d6', '#ff8fb1', '#a0763f', '#8e8e93', '#6fd1a8'];
 const ICONS = ['🛒', '🧺', '⛽', '🍽️', '☕', '🏠', '🏦', '💳', '📱', '🎓', '⚡', '🔥', '💧', '🚗', '🔧',
-  '🛡️', '📈', '🎁', '💊', '✈️', '🎬', '👕', '🐾', '🧾', '💼', '💰', '🏷️', '🎉', '🧸', '📦', '🏋️', '💡'];
+  '🛡️', '📈', '🎁', '💊', '✈️', '🎬', '👕', '🐾', '🧾', '💼', '💰', '🏷️', '🎉', '🧸', '📦', '🏋️', '💡',
+  '🏪', '📂', '🏧', '🌐', '🏥', '🛍️', '🪙', '📮'];
 const PERIOD_LABELS = { weekly: 'Weekly', monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly', all: 'All Time' };
+// Extra expense dropdowns, each managed on its own page under the Categories tab.
+const LISTS = {
+  mainCategories: { one: 'Main Category', many: 'Main Categories', short: 'Main', field: 'mainCategoryId', icon: '📂' },
+  shops: { one: 'Shop', many: 'Shops', short: 'Shop', field: 'shopId', icon: '🏪' },
+  payMethods: { one: 'Pay Method', many: 'Pay Methods', short: 'Pay', field: 'payMethodId', icon: '💳' },
+};
+const LIST_KEYS = Object.keys(LISTS);
 const THEME_LABELS = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const FONT_LABELS = { chalk: 'Chalk', standard: 'Standard' };
 const SORT_LABELS = {
@@ -33,6 +41,7 @@ const DEFAULT_SETTINGS = {
 
 function defaultState() {
   const cat = (type, name, icon) => ({ id: L.uid() + name.length, type, name, icon, budget: 0 });
+  const item = ([name, icon], i) => ({ id: `${L.uid()}i${i}`, name, icon });
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS },
@@ -46,6 +55,11 @@ function defaultState() {
       cat('income', 'Other Income', '💰'),
     ],
     accounts: [{ id: L.uid() + 'c', name: 'Cash' }, { id: L.uid() + 'b', name: 'Bank Account' }],
+    mainCategories: [['Housing', '🏠'], ['Utilities', '💡'], ['Transport', '🚗'], ['Food', '🍽️'], ['Education', '🎓'],
+      ['Finance', '🏦'], ['Personal', '👕'], ['Other', '📦']].map(item),
+    shops: [['Supermarket', '🛒'], ['Online', '🌐'], ['Petrol Station', '⛽'], ['Restaurant', '🍽️'], ['Local Store', '🏪'],
+      ['Pharmacy', '💊']].map(item),
+    payMethods: [['Cash', '💰'], ['Debit Card', '💳'], ['Credit Card', '💳'], ['Bank Transfer', '🏦'], ['Check', '🧾']].map(item),
     transactions: [],
   };
 }
@@ -57,6 +71,7 @@ function normalize(s) {
     settings: { ...d.settings, ...(s?.settings || {}) },
     categories: Array.isArray(s?.categories) ? s.categories : d.categories,
     accounts: Array.isArray(s?.accounts) ? s.accounts : d.accounts,
+    ...Object.fromEntries(LIST_KEYS.map((k) => [k, Array.isArray(s?.[k]) ? s[k] : d[k]])),
     transactions: Array.isArray(s?.transactions) ? s.transactions : [],
   };
 }
@@ -88,8 +103,9 @@ const ui = {
   accountId: '',
   categoryId: null,
   editCats: false,
+  listView: 'categories',
   showIncome: false,
-  report: { mode: 'categories', type: 'expense', chart: 'bar', unit: '$' },
+  report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$' },
   reportAuto: false,
 };
 
@@ -97,6 +113,7 @@ const money = (n, opts) => L.formatMoney(n, state.settings.currency, opts);
 const range = () => L.periodRange(state.settings.period, ui.offset);
 const catById = (id) => state.categories.find((c) => c.id === id);
 const accById = (id) => state.accounts.find((a) => a.id === id);
+const itemById = (list, id) => state[list].find((x) => x.id === id);
 const periodTxns = (extra = {}) => L.visibleTransactions(state.transactions, range(),
   { hideFuture: state.settings.hideFuture, ...extra });
 
@@ -242,6 +259,9 @@ function txRow(t) {
   const showNote = state.settings.showNote && t.note;
   const details = [L.formatDateLong(t.date)];
   if (showNote) details.push(catName);
+  if (t.type === 'expense') {
+    ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
+  }
   if (state.accounts.length > 1 && accById(t.accountId)) details.push(accById(t.accountId).name);
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
@@ -252,7 +272,44 @@ function txRow(t) {
   </button></li>`;
 }
 
+const listTabs = () => `<div class="subbar center"><div class="seg tabs4" role="tablist" aria-label="List to manage">
+  ${[['categories', 'Category'], ...LIST_KEYS.map((k) => [k, LISTS[k].one])].map(([k, label]) => `<button role="tab"
+    class="${ui.listView === k ? 'on' : ''}" aria-selected="${ui.listView === k}" data-act="list-view" data-v="${k}">${label}</button>`).join('')}
+</div></div>`;
+
+function renderList(key) {
+  const cfg = LISTS[key];
+  const items = state[key];
+  const usage = (id) => state.transactions.filter((t) => t[cfg.field] === id).length;
+  const rows = items.map((it, i) => (ui.editCats ? `
+    <li class="row edit-row">
+      <span class="row-icon" aria-hidden="true">${esc(it.icon)}</span>
+      <span class="row-main"><span class="row-title">${esc(it.name)}</span></span>
+      <button class="mini" data-act="item-move" data-list="${key}" data-id="${esc(it.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(it.name)} up">↑</button>
+      <button class="mini" data-act="item-move" data-list="${key}" data-id="${esc(it.id)}" data-dir="1" ${i === items.length - 1 ? 'disabled' : ''} aria-label="Move ${esc(it.name)} down">↓</button>
+      <button class="mini danger" data-act="item-delete" data-list="${key}" data-id="${esc(it.id)}" aria-label="Delete ${esc(it.name)}">✕</button>
+    </li>` : `
+    <li><button class="row" data-act="edit-item" data-list="${key}" data-id="${esc(it.id)}">
+      <span class="row-icon" aria-hidden="true">${esc(it.icon)}</span>
+      <span class="row-main"><span class="row-title">${esc(it.name)}</span>
+        <span class="row-sub">${usage(it.id)} transaction${usage(it.id) === 1 ? '' : 's'}</span></span>
+      <span class="chev" aria-hidden="true">›</span>
+    </button></li>`)).join('');
+  return `
+  <header class="bar">
+    <button class="link" data-act="toggle-edit-cats">${ui.editCats ? 'Done' : 'Edit'}</button>
+    <h1 class="title">${cfg.many}</h1>
+    <span class="bar-right">
+      <button class="link" data-act="sort-items" data-list="${key}">Sort</button>
+      <button class="link plus" data-act="add-item" data-list="${key}" aria-label="Add ${cfg.one}">+</button>
+    </span>
+  </header>
+  ${listTabs()}
+  <ul class="list">${rows || `<li class="empty">No ${cfg.many.toLowerCase()} yet. Tap + to add one.</li>`}</ul>`;
+}
+
 function renderCategories() {
+  if (ui.listView !== 'categories') return renderList(ui.listView);
   const cats = state.categories.filter((c) => c.type === ui.catType);
   const budgets = state.settings.budgetMode && ui.catType === 'expense';
   const items = cats.map((c, i) => (ui.editCats ? `
@@ -279,6 +336,7 @@ function renderCategories() {
       <button class="link plus" data-act="add-cat" aria-label="Add category">+</button>
     </span>
   </header>
+  ${listTabs()}
   <div class="subbar center">
     <div class="seg" role="tablist">
       <button role="tab" class="${ui.catType === 'expense' ? 'on' : ''}" aria-selected="${ui.catType === 'expense'}" data-act="cat-type" data-v="expense">Expense</button>
@@ -338,7 +396,10 @@ function renderReports() {
   let body;
   if (rep.mode === 'categories') {
     const sum = L.summarize(txns, state.categories);
-    const list = rep.type === 'income' ? sum.incomeByCategory : sum.expenseByCategory;
+    const grouped = rep.type === 'expense' && LISTS[rep.group];
+    const list = grouped
+      ? L.groupTotals(txns.filter((t) => t.type === 'expense'), LISTS[rep.group].field, state[rep.group])
+      : (rep.type === 'income' ? sum.incomeByCategory : sum.expenseByCategory);
     const total = rep.type === 'income' ? sum.income : sum.expense;
     const items = list.map((c, i) => ({ label: c.name, value: c.amount, color: COLORS[i % COLORS.length] }));
     const fmt = (v) => (rep.unit === '%' ? `${total ? ((v / total) * 100).toFixed(1) : '0.0'}%` : money(v));
@@ -348,6 +409,10 @@ function renderReports() {
           <button class="${rep.type === 'expense' ? 'on' : ''}" data-act="rep" data-k="type" data-v="expense">Expense</button>
           <button class="${rep.type === 'income' ? 'on' : ''}" data-act="rep" data-k="type" data-v="income">Income</button>
         </div>
+        ${rep.type === 'expense' ? `<div class="seg small" aria-label="Group by">
+          ${[['category', 'Category'], ...LIST_KEYS.map((k) => [k, LISTS[k].short])].map(([k, label]) => `<button
+            class="${(LISTS[rep.group] ? rep.group : 'category') === k ? 'on' : ''}" data-act="rep" data-k="group" data-v="${k}">${label}</button>`).join('')}
+        </div>` : ''}
         <div class="seg small">
           <button class="${rep.chart === 'bar' ? 'on' : ''}" data-act="rep" data-k="chart" data-v="bar" aria-label="Bar chart">▮▮</button>
           <button class="${rep.chart === 'pie' ? 'on' : ''}" data-act="rep" data-k="chart" data-v="pie" aria-label="Pie chart">◔</button>
@@ -502,7 +567,10 @@ function defaultDate() {
 function openTxForm(tx, type = 'expense') {
   const t = tx ?? {
     type, amount: '', categoryId: ui.categoryId || '', accountId: ui.accountId || state.accounts[0]?.id || '', date: defaultDate(), note: '',
+    mainCategoryId: '', shopId: '', payMethodId: '',
   };
+  const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
+    <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   if (!tx && t.categoryId && catById(t.categoryId)?.type !== type) t.categoryId = '';
   openSheet(`
   <form class="form" id="tx-form">
@@ -513,7 +581,10 @@ function openTxForm(tx, type = 'expense') {
     </div>
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx ? '' : 'autofocus'}></label>
+    ${listField('mainCategories')}
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.type, t.categoryId)}</select></label>
+    ${listField('shops')}
+    ${listField('payMethods')}
     <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>
     <label class="field"><span>Account</span><select name="accountId">
       <option value="">None</option>
@@ -533,7 +604,14 @@ function openTxForm(tx, type = 'expense') {
       save(); closeSheet(); render(); toast('Transaction deleted');
     },
     change: (el) => {
+      const form = $('#tx-form');
+      if (el.name === 'categoryId' && el.value && !form.mainCategoryId.value) {
+        // Suggest the main category last used with this category.
+        const last = L.sortTransactions(state.transactions.filter((x) => x.categoryId === el.value && itemById('mainCategories', x.mainCategoryId)))[0];
+        if (last) form.mainCategoryId.value = last.mainCategoryId;
+      }
       if (el.name !== 'type') return;
+      form.querySelectorAll('.expense-only').forEach((f) => { f.hidden = el.value === 'income'; });
       $('#tx-form [name=categoryId]').innerHTML = catOptions(el.value, '');
       $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
@@ -549,12 +627,60 @@ function openTxForm(tx, type = 'expense') {
         date: String(fd.get('date')),
         note: String(fd.get('note') || '').trim(),
       };
+      for (const k of LIST_KEYS) rec[LISTS[k].field] = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
       if (tx) Object.assign(tx, rec);
       else state.transactions.push({ id: L.uid(), createdAt: Date.now(), ...rec });
       save(); closeSheet(); render();
       toast(tx ? 'Transaction updated' : `${rec.type === 'income' ? 'Income' : 'Expense'} of ${money(amount)} added`);
     },
   });
+}
+
+function itemOptions(key, selected) {
+  return `<option value="">None</option>${state[key].map((it) => `<option value="${esc(it.id)}" ${it.id === selected ? 'selected' : ''}>${esc(`${it.icon} ${it.name}`)}</option>`).join('')}`;
+}
+
+function openItemForm(key, it) {
+  const cfg = LISTS[key];
+  const icon = it?.icon ?? cfg.icon;
+  const icons = ICONS.includes(icon) ? ICONS : [icon, ...ICONS];
+  openSheet(`
+  <form class="form" id="item-form">
+    <h2>${it ? 'Edit' : 'New'} ${cfg.one}</h2>
+    <label class="field"><span>Name</span><input name="name" maxlength="40" required value="${esc(it?.name ?? '')}" ${it ? '' : 'autofocus'}></label>
+    <fieldset class="icons"><legend>Icon</legend>
+      ${icons.map((i) => `<label><input type="radio" name="icon" value="${esc(i)}" ${i === icon ? 'checked' : ''}><span>${esc(i)}</span></label>`).join('')}
+    </fieldset>
+    <div class="actions">
+      ${it ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>`, {
+    cancel: closeSheet,
+    delete: () => { closeSheet(); deleteItem(key, it.id); },
+    submit: (form) => {
+      const fd = new FormData(form);
+      const name = String(fd.get('name')).trim();
+      if (!name) return toast('Enter a name');
+      if (state[key].some((x) => x !== it && x.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” already exists`);
+      const rec = { name, icon: String(fd.get('icon') || cfg.icon) };
+      if (it) Object.assign(it, rec);
+      else state[key].push({ id: L.uid(), ...rec });
+      save(); closeSheet(); render();
+    },
+  });
+}
+
+function deleteItem(key, id) {
+  const cfg = LISTS[key];
+  const it = itemById(key, id);
+  if (!it) return;
+  const used = state.transactions.filter((t) => t[cfg.field] === id).length;
+  if (!confirm(`Delete “${it.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no ${cfg.one.toLowerCase()}.` : ''}`)) return;
+  state[key] = state[key].filter((x) => x.id !== id);
+  state.transactions.forEach((t) => { if (t[cfg.field] === id) t[cfg.field] = null; });
+  save(); render();
 }
 
 function openCatForm(cat) {
@@ -647,6 +773,7 @@ function openHelp() {
     <ul>
       <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods.</li>
       <li>Tap a category on the summary to see its transactions.</li>
+      <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts by category and cash flow over time.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
@@ -687,8 +814,20 @@ function loadSample() {
   const acc = state.accounts[state.accounts.length - 1]?.id ?? null;
   const today = new Date();
   const year = today.getFullYear();
+  const named = (list, name) => state[list].find((i) => i.name === name)?.id ?? null;
+  const MAIN = {
+    Mortgage: 'Housing', Electricity: 'Utilities', Gas: 'Utilities', 'Internet & Mobile': 'Utilities', Insurance: 'Finance',
+    Subscriptions: 'Personal', Groceries: 'Food', 'Eating Out': 'Food', Fuel: 'Transport', 'Car Service': 'Transport', Shopping: 'Personal',
+  };
+  const SHOP = { Groceries: 'Supermarket', Fuel: 'Petrol Station', 'Eating Out': 'Restaurant', Shopping: 'Online', 'Car Service': 'Local Store' };
+  const PAY = { Mortgage: 'Bank Transfer', Electricity: 'Bank Transfer', Gas: 'Bank Transfer', Insurance: 'Bank Transfer', Subscriptions: 'Credit Card' };
   const add = (type, cat, amount, d, note = '') => state.transactions.push({
     id: L.uid(), createdAt: Date.now(), type, amount: L.round2(amount), categoryId: byName(type, cat), accountId: acc, date: L.toISO(d), note,
+    ...(type === 'expense' ? {
+      mainCategoryId: named('mainCategories', MAIN[cat]),
+      shopId: named('shops', SHOP[cat]),
+      payMethodId: named('payMethods', PAY[cat] ?? (Math.random() < 0.5 ? 'Debit Card' : 'Credit Card')),
+    } : {}),
   });
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
   for (let m = 0; m <= today.getMonth(); m++) {
@@ -737,7 +876,23 @@ const actions = {
     if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
     if (!txns.length) return toast('No transactions to export');
     download(`transactions-${range().label.replace(/[^\w-]+/g, '-')}.csv`,
-      L.toCSV(L.sortTransactions(txns, ui.sort), state.categories, state.accounts), 'text/csv');
+      L.toCSV(L.sortTransactions(txns, ui.sort), state.categories, state.accounts, state), 'text/csv');
+  },
+  'list-view': (el) => { ui.listView = el.dataset.v; ui.editCats = false; render(); },
+  'add-item': (el) => openItemForm(el.dataset.list, null),
+  'edit-item': (el) => openItemForm(el.dataset.list, itemById(el.dataset.list, el.dataset.id)),
+  'item-delete': (el) => deleteItem(el.dataset.list, el.dataset.id),
+  'item-move': (el) => {
+    const list = state[el.dataset.list];
+    const i = list.findIndex((x) => x.id === el.dataset.id);
+    const j = i + Number(el.dataset.dir);
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    save(); render();
+  },
+  'sort-items': (el) => {
+    state[el.dataset.list].sort((a, b) => a.name.localeCompare(b.name));
+    save(); render(); toast('Sorted A–Z');
   },
   'cat-type': (el) => { ui.catType = el.dataset.v; render(); },
   'toggle-edit-cats': () => { ui.editCats = !ui.editCats; render(); },
@@ -778,7 +933,7 @@ const actions = {
   restore: () => $('#import-file').click(),
   'export-all': () => {
     if (!state.transactions.length) return toast('No transactions to export');
-    download('transactions-all.csv', L.toCSV(L.sortTransactions(state.transactions, 'date-asc'), state.categories, state.accounts), 'text/csv');
+    download('transactions-all.csv', L.toCSV(L.sortTransactions(state.transactions, 'date-asc'), state.categories, state.accounts, state), 'text/csv');
   },
   sample: () => {
     if (state.transactions.length && !confirm('Add sample transactions alongside your existing data?')) return;

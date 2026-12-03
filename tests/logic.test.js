@@ -88,15 +88,26 @@ test('cashFlow buckets', () => {
   assert.deepEqual(L.cashFlow([], L.periodRange('all'), 'all'), []);
 });
 
-test('toCSV escapes quotes, commas and formulas', () => {
+test('toCSV escapes quotes, commas and formulas, and includes the extra lists', () => {
   const csv = L.toCSV([
-    { type: 'expense', amount: 3, categoryId: 'food', accountId: 'a', date: '2026-10-01', note: 'Lunch, "big"' },
+    { type: 'expense', amount: 3, categoryId: 'food', accountId: 'a', date: '2026-10-01', note: 'Lunch, "big"', mainCategoryId: 'm', shopId: 's', payMethodId: 'p' },
     { type: 'income', amount: 1, categoryId: 'x', accountId: null, date: '2026-10-02', note: '=SUM(A1)' },
-  ], cats, [{ id: 'a', name: 'Cash' }]);
+  ], cats, [{ id: 'a', name: 'Cash' }], {
+    mainCategories: [{ id: 'm', name: 'Food & Drink' }], shops: [{ id: 's', name: 'Corner Shop' }], payMethods: [{ id: 'p', name: 'Debit Card' }],
+  });
   const lines = csv.trim().split('\r\n');
-  assert.equal(lines[0], 'Date,Type,Category,Account,Amount,Note');
-  assert.equal(lines[1], '2026-10-01,Expense,Food,Cash,3.00,"Lunch, ""big"""');
-  assert.equal(lines[2], "2026-10-02,Income,Uncategorized,,1.00,'=SUM(A1)");
+  assert.equal(lines[0], 'Date,Type,Main Category,Category,Shop,Pay Method,Account,Amount,Note');
+  assert.equal(lines[1], '2026-10-01,Expense,Food & Drink,Food,Corner Shop,Debit Card,Cash,3.00,"Lunch, ""big"""');
+  assert.equal(lines[2], "2026-10-02,Income,,Uncategorized,,,,1.00,'=SUM(A1)");
+});
+
+test('groupTotals sums by a list field and collects unknown ids as Not set', () => {
+  const shops = [{ id: 's1', name: 'Market', icon: '🛒' }, { id: 's2', name: 'Online', icon: '🌐' }];
+  const rows = L.groupTotals([
+    { amount: 10, shopId: 's1' }, { amount: 5.55, shopId: 's1' }, { amount: 30, shopId: 's2' },
+    { amount: 2, shopId: null }, { amount: 1, shopId: 'deleted' },
+  ], 'shopId', shops);
+  assert.deepEqual(rows.map((r) => [r.name, r.amount]), [['Online', 30], ['Market', 15.55], ['Not set', 3]]);
 });
 
 test('auth hashing matches Node PBKDF2 and the stored hash is well-formed', async () => {

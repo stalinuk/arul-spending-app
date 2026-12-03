@@ -100,6 +100,22 @@ export function summarize(txns, categories) {
   };
 }
 
+/** Totals per item of a list field (e.g. shopId), largest first; unknown or empty ids go under `emptyName`. */
+export function groupTotals(txns, field, items, emptyName = 'Not set') {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const map = new Map();
+  for (const t of txns) {
+    const id = byId.has(t[field]) ? t[field] : null;
+    map.set(id, (map.get(id) || 0) + (Number(t.amount) || 0));
+  }
+  return [...map].map(([id, amount]) => ({
+    id,
+    name: id ? byId.get(id).name : emptyName,
+    icon: id ? byId.get(id).icon : '❔',
+    amount: round2(amount),
+  })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+}
+
 /** Net balance of everything before the range starts (for "Carry Over"). */
 export function carryOverBalance(txns, range, { hideFuture = false, today = toISO(new Date()) } = {}) {
   if (!range.start) return 0;
@@ -177,12 +193,17 @@ function csvCell(v) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function toCSV(txns, categories, accounts) {
-  const cat = new Map(categories.map((c) => [c.id, c.name]));
-  const acc = new Map(accounts.map((a) => [a.id, a.name]));
-  const rows = [['Date', 'Type', 'Category', 'Account', 'Amount', 'Note']];
+export function toCSV(txns, categories, accounts, { mainCategories = [], shops = [], payMethods = [] } = {}) {
+  const names = (list) => new Map(list.map((x) => [x.id, x.name]));
+  const cat = names(categories);
+  const acc = names(accounts);
+  const main = names(mainCategories);
+  const shop = names(shops);
+  const pay = names(payMethods);
+  const rows = [['Date', 'Type', 'Main Category', 'Category', 'Shop', 'Pay Method', 'Account', 'Amount', 'Note']];
   for (const t of txns) {
-    rows.push([t.date, t.type === 'income' ? 'Income' : 'Expense', cat.get(t.categoryId) ?? 'Uncategorized',
+    rows.push([t.date, t.type === 'income' ? 'Income' : 'Expense', main.get(t.mainCategoryId) ?? '',
+      cat.get(t.categoryId) ?? 'Uncategorized', shop.get(t.shopId) ?? '', pay.get(t.payMethodId) ?? '',
       acc.get(t.accountId) ?? '', round2(t.amount).toFixed(2), t.note ?? '']);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
