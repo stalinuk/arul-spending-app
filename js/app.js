@@ -322,7 +322,7 @@ function txRow(t) {
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
-      <span class="row-sub">${esc(details.join(' · '))}</span>
+      <span class="row-sub">${t.keep ? '<span title="Kept by Delete transactions">🔒 </span>' : ''}${esc(details.join(' · '))}</span>
       ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
     <span class="chev" aria-hidden="true">›</span>
@@ -447,7 +447,7 @@ function renderSettings() {
       <button class="set-row" data-act="export-all-xlsx"><span>Export all transactions (Excel)</span><span class="val">›</span></button>
       <button class="set-row" data-act="export-all"><span>Export all transactions (CSV)</span><span class="val">›</span></button>
       <button class="set-row" data-act="sample"><span>Load sample data</span><span class="val">›</span></button>
-      <button class="set-row danger" data-act="delete-all-tx"><span>Delete all transactions<small>Keeps categories, main categories, shops, pay methods, Note Rules and settings</small></span><span class="val">${state.transactions.length} ›</span></button>
+      <button class="set-row danger" data-act="delete-tx"><span>Delete transactions<small>All, or only after a date. Keeps categories, lists, Note Rules and settings</small></span><span class="val">${state.transactions.length} ›</span></button>
       <button class="set-row danger" data-act="erase"><span>Erase all data</span><span class="val">›</span></button>
     </div>
     <h2>Sync</h2>
@@ -805,12 +805,12 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}"></label>
     ${opts.yearButtons ? '' : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
     </div>
-    ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date</label>
+    ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date <span class="label-hint">(− / + change the year)</span></label>
       <div class="date-year">
         <button type="button" class="year-btn" data-sact="year-down" aria-label="One year earlier">−</button>
         <input id="tx-date" name="date" type="date" required value="${esc(t.date)}">
         <button type="button" class="year-btn" data-sact="year-up" aria-label="One year later">+</button>
-      </div><small class="field-hint">− / + change the year</small></div>` : ''}
+      </div></div>` : ''}
     <div class="pair">
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
     ${listField('mainCategories')}
@@ -821,6 +821,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
     <label class="field"><span>Comments</span><textarea name="comments" rows="2" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
+    <label class="check-row"><input type="checkbox" name="deletable" ${t.keep ? '' : 'checked'}>
+      <span>Delete with “Delete transactions”: <b class="yes-no">${t.keep ? 'No' : 'Yes'}</b></span></label>
     ${tx ? '<button type="button" class="btn copy-wide" data-sact="copy">⧉ Copy to next month</button>' : ''}
     <div class="actions">
       ${tx ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
@@ -857,6 +859,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
           if (last) form.mainCategoryId.value = last.mainCategoryId;
         }
       }
+      if (el.name === 'deletable') $('#tx-form .yes-no').textContent = el.checked ? 'Yes' : 'No';
       if (el.name !== 'type') return;
       if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
@@ -871,6 +874,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         date: String(fd.get('date')),
         note: String(fd.get('note') || '').trim(),
         comments: String(fd.get('comments') || '').trim(),
+        keep: !fd.get('deletable'), // true: "Delete transactions" leaves it alone
       };
       for (const k of LIST_KEYS) {
         let v = fd.get(LISTS[k].field) || null;
@@ -1113,6 +1117,57 @@ function askPdfPassword(wrong) {
 }
 
 /** Copy: the form opens with the same details dated one month later; nothing is saved until Save. */
+/** Settings → Delete transactions: all of them or only those after a date, never ones marked "No". */
+function openDeleteTx() {
+  if (!state.transactions.length) return toast('There are no transactions to delete');
+  const kept = state.transactions.filter((t) => t.keep).length;
+  let mode = 'all';
+  let after = '';
+  const plural = (n) => `${n} transaction${n === 1 ? '' : 's'}`;
+  openSheet(`<form class="form" id="deltx-form"><h2>Delete transactions</h2>
+    <div class="seg full" role="radiogroup" aria-label="Which transactions">
+      <label><input type="radio" name="mode" value="all" checked><span>All</span></label>
+      <label><input type="radio" name="mode" value="after"><span>After a date</span></label>
+    </div>
+    <label class="field" id="deltx-date" hidden><span>Delete transactions dated after</span>
+      <input type="date" name="after"><small class="field-hint">Transactions on this date or before it are kept.</small></label>
+    <p class="sheet-text deltx-note">Categories, main categories, shops, pay methods, Note Rules, settings and uploaded
+      statement lines are kept.${kept ? ` <b>${plural(kept)}</b> set to “Delete with Delete transactions: No” (🔒) ${kept === 1 ? 'is' : 'are'} kept too.` : ''}
+      Download a backup first if you may want them back.</p>
+    <p class="sheet-text"><b id="deltx-count"></b></p>
+    <div class="actions">
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="submit" class="btn primary danger-btn" id="deltx-go">Delete</button>
+    </div></form>`, {
+    cancel: closeSheet,
+    change: (el) => {
+      if (el.name === 'mode') { mode = el.value; $('#deltx-date').hidden = mode !== 'after'; }
+      if (el.name === 'after') after = el.value;
+      update();
+    },
+    input: (el) => { if (el.name === 'after') { after = el.value; update(); } },
+    submit: () => {
+      if (mode === 'after' && !after) return toast('Choose the date');
+      const doomed = L.bulkDeleteTargets(state.transactions, { after: mode === 'after' ? after : '' });
+      if (!doomed.length) return toast('Nothing to delete');
+      const when = mode === 'after' ? ` dated after ${L.formatDateLong(after)}` : '';
+      if (!confirm(`Delete ${plural(doomed.length)}${when}?${Sync.isEnabled() ? ' This also deletes them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
+      const gone = new Set(doomed.map((t) => t.id));
+      state.transactions = state.transactions.filter((t) => !gone.has(t.id));
+      ui.categoryId = null; ui.mainCategoryId = null;
+      closeSheet(); save(); render(); toast(`${plural(doomed.length)} deleted`);
+    },
+  });
+  function update() {
+    const n = mode === 'after' && !after ? 0 : L.bulkDeleteTargets(state.transactions, { after: mode === 'after' ? after : '' }).length;
+    $('#deltx-count').textContent = mode === 'after' && !after ? 'Choose a date.'
+      : n ? `This deletes ${plural(n)}.` : 'Nothing to delete.';
+    $('#deltx-go').disabled = !n;
+    $('#deltx-go').textContent = n ? `Delete ${n}` : 'Delete';
+  }
+  update();
+}
+
 function copyTx(id) {
   const src = state.transactions.find((t) => t.id === id);
   if (!src) return;
@@ -1578,7 +1633,7 @@ function openHelp() {
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>To change the order of categories (and of main categories, shops and pay methods), tap <b>Edit</b> on the <b>Categories</b> tab, then drag ☰ or use ↑ ↓. Dropdowns show the same order.</li>
-      <li><b>Settings → Delete all transactions</b> removes every transaction but keeps your categories, main categories, shops, pay methods, Note Rules and settings. <b>Erase all data</b> removes everything.</li>
+      <li><b>Settings → Delete transactions</b> removes all transactions, or only those dated after a date you choose (that date and earlier are kept). Your categories, main categories, shops, pay methods, Note Rules and settings stay. A transaction with <b>Delete with “Delete transactions”</b> unticked (No, shown with 🔒) is never removed this way. <b>Erase all data</b> removes everything.</li>
       <li><b>Reports → Compare</b> puts two months or two years side by side, by category, main category, shop or pay method, with the change for each.</li>
       <li>Expenses and income can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
@@ -1786,14 +1841,7 @@ const actions = {
     if (state.transactions.length && !confirm('Add sample transactions alongside your existing data?')) return;
     loadSample();
   },
-  'delete-all-tx': () => {
-    const n = state.transactions.length;
-    if (!n) return toast('There are no transactions to delete');
-    if (!confirm(`Delete all ${n} transaction${n === 1 ? '' : 's'}? Categories, main categories, shops, pay methods, Note Rules, settings and uploaded statement lines are kept.${Sync.isEnabled() ? ' This also deletes them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
-    state.transactions = [];
-    ui.categoryId = null; ui.mainCategoryId = null;
-    save(); render(); toast(`${n} transaction${n === 1 ? '' : 's'} deleted`);
-  },
+  'delete-tx': () => openDeleteTx(),
   erase: () => {
     if (!confirm(`Erase all transactions, categories and settings?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
     state = defaultState(); ui.offset = 0; ui.mainCategoryId = null; ui.categoryId = null;

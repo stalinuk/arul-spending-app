@@ -199,6 +199,14 @@ export function compareTotals(txnsA, txnsB, field, items, emptyName = 'Not set')
   return { rows, total: { a: ta, b: tb, diff: round2(tb - ta), pct: pct(ta, tb) } };
 }
 
+/**
+ * The transactions "Delete transactions" would remove: all of them, or only those dated after `after`
+ * ('YYYY-MM-DD'; that day itself is kept). Transactions marked keep (Delete with "Delete transactions": No) always stay.
+ */
+export function bulkDeleteTargets(txns, { after = '' } = {}) {
+  return (txns ?? []).filter((t) => !t.keep && (!after || t.date > after));
+}
+
 export function inRange(date, range) {
   return (!range.start || date >= range.start) && (!range.end || date <= range.end);
 }

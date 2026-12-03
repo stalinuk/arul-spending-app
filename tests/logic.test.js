@@ -197,3 +197,13 @@ test('compareTotals puts two periods side by side with the change', () => {
   ]);
   assert.deepEqual(total, { a: 160, b: 155.5, diff: -4.5, pct: -2.81 });
 });
+
+test('bulkDeleteTargets: all or after a date, never transactions marked keep', () => {
+  const txns = [
+    { id: 'a', date: '2026-11-28' }, { id: 'b', date: '2026-11-29' }, { id: 'c', date: '2026-11-30' },
+    { id: 'd', date: '2026-12-15', keep: true }, { id: 'e', date: '2027-01-02', keep: false }, { id: 'f', date: '2026-01-01', keep: true },
+  ];
+  assert.deepEqual(L.bulkDeleteTargets(txns).map((t) => t.id), ['a', 'b', 'c', 'e']);
+  assert.deepEqual(L.bulkDeleteTargets(txns, { after: '2026-11-29' }).map((t) => t.id), ['c', 'e']);
+  assert.deepEqual(L.bulkDeleteTargets(txns, { after: '2027-06-01' }), []);
+});

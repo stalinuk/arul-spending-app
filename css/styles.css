@@ -481,6 +481,12 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .tx-compact .btn { padding: 8px 14px; font-size: 16px; }
 .tx-compact .btn.copy-wide { margin-top: 8px; padding: 6px 14px; font-size: 15px; }
 .tx-compact .actions { margin-top: 10px; }
+.label-hint { font-size: 11px; }
+.check-row { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; color: var(--muted); cursor: pointer; }
+.check-row input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+.check-row b { color: var(--text); }
+.btn.danger-btn { background: var(--red); }
+.btn.danger-btn:disabled { opacity: .5; }
 .pair { display: flex; gap: 8px; }
 .pair > .field { flex: 1 1 0; min-width: 0; }
 .pair input[type="date"] { min-width: 0; }
