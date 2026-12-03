@@ -59,6 +59,30 @@ button:disabled { opacity: .35; cursor: default; }
   padding-top: env(safe-area-inset-top);
 }
 
+/* ---------- Login ---------- */
+
+.login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 18px;
+}
+.login[hidden], .app[hidden] { display: none; }
+.login-card {
+  width: min(380px, 100%);
+  padding: 28px 22px;
+  border-radius: 16px;
+  background: var(--surface);
+  text-align: center;
+}
+.login-card img { border-radius: 16px; }
+.login-card h1 { margin: 10px 0 8px; font-size: 22px; }
+.login-card .field { text-align: left; }
+.login-card .btn { width: 100%; padding: 12px; margin-top: 6px; }
+.remember { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--muted); text-align: left; }
+.remember input { width: 18px; height: 18px; accent-color: var(--accent); }
+.login-error { min-height: 20px; margin: 10px 0 4px; color: var(--red); font-size: 15px; }
+
 /* ---------- Header bars ---------- */
 
 .bar {

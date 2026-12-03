@@ -98,3 +98,15 @@ test('toCSV escapes quotes, commas and formulas', () => {
   assert.equal(lines[1], '2026-10-01,Expense,Food,Cash,3.00,"Lunch, ""big"""');
   assert.equal(lines[2], "2026-10-02,Income,Uncategorized,,1.00,'=SUM(A1)");
 });
+
+test('auth hashing matches Node PBKDF2 and the stored hash is well-formed', async () => {
+  const { createHash, pbkdf2Sync } = await import('node:crypto');
+  const { deriveKey, sameHex, AUTH } = await import('../js/auth.js');
+  assert.match(AUTH.hash, /^[0-9a-f]{64}$/);
+  assert.match(AUTH.salt, /^[0-9a-f]{32}$/);
+  const salt = createHash('md5').update('test').digest('hex');
+  const expected = pbkdf2Sync('someone\nsecret', Buffer.from(salt, 'hex'), 1000, 32, 'sha256').toString('hex');
+  assert.equal(await deriveKey('  SomeOne ', 'secret', { salt, iterations: 1000 }), expected);
+  assert.ok(sameHex(expected, expected));
+  assert.ok(!sameHex(expected, expected.replace(/.$/, (c) => (c === '0' ? '1' : '0'))));
+});

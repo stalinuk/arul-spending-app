@@ -14,6 +14,20 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+  <section id="login" class="login" hidden>
+    <form class="login-card" autocomplete="on">
+      <img src="icons/icon.svg" alt="" width="72" height="72">
+      <h1>Arul Spending</h1>
+      <label class="field"><span>Username</span>
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="field"><span>Password</span>
+        <input name="password" type="password" autocomplete="current-password" required></label>
+      <label class="remember"><input type="checkbox" name="remember" checked> Keep me signed in on this device</label>
+      <p class="login-error" role="alert"></p>
+      <button type="submit" class="btn primary">Sign in</button>
+    </form>
+  </section>
+
   <div class="app">
     <main id="screen" class="screen" aria-live="polite"></main>
 

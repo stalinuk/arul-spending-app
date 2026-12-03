@@ -1,7 +1,7 @@
 # Arul Spending
 
 A personal spending tracker that runs in the browser and installs on a phone like an app (PWA).
-No account, no server: data stays on your device.
+No server: data stays on your device. The app opens behind a sign-in screen.
 
 ## Features
 
@@ -38,10 +38,26 @@ To use it on a phone, open the hosted URL and choose **Add to Home Screen**.
 | `index.html` | App shell: screen container, tab bar, dialog |
 | `css/styles.css` | All styles, with light and dark themes |
 | `js/app.js` | State, storage (localStorage), screens, dialogs and events |
+| `js/auth.js` | Sign-in screen logic and the stored credential hash |
 | `js/logic.js` | Pure functions: periods, totals, carry over, cash flow, CSV, formatting |
 | `tests/logic.test.js` | Unit tests for `logic.js` (`node:test`) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | PWA support |
 | `scripts/serve.mjs` | Zero-dependency local dev server |
+
+## Sign-in
+
+The app asks for a username and password before it opens. Only a salted PBKDF2-SHA256 hash of the
+credentials is stored, in `js/auth.js`; the password itself is not in the repository. "Keep me signed in"
+remembers the device; **Settings → Sign out** forgets it.
+
+This check runs in the browser, so it keeps casual visitors out but is not server-side protection:
+someone who reads the public source can bypass it. Your data does not depend on it, because it never leaves your device.
+
+To change the credentials, generate a new salt and hash, then replace `salt` and `hash` in `js/auth.js`:
+
+```sh
+U='new-user' P='new-password' node -e "const c=require('crypto');const s=c.randomBytes(16).toString('hex');console.log(s, c.pbkdf2Sync(process.env.U.trim().toLowerCase()+String.fromCharCode(10)+process.env.P,Buffer.from(s,'hex'),600000,32,'sha256').toString('hex'))"
+```
 
 ## Data
 

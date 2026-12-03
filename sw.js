@@ -1,6 +1,6 @@
 // Offline support: serve the app shell from cache, refresh it in the background.
-const CACHE = 'arul-spending-v1';
-const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/logic.js', 'manifest.webmanifest', 'icons/icon.svg'];
+const CACHE = 'arul-spending-v2';
+const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/logic.js', 'js/auth.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

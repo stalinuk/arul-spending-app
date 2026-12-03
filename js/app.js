@@ -1,4 +1,5 @@
 import * as L from './logic.js';
+import { requireLogin, logout } from './auth.js';
 
 const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
@@ -320,6 +321,10 @@ function renderSettings() {
       <button class="set-row" data-act="export-all"><span>Export all transactions (CSV)</span><span class="val">›</span></button>
       <button class="set-row" data-act="sample"><span>Load sample data</span><span class="val">›</span></button>
       <button class="set-row danger" data-act="erase"><span>Erase all data</span><span class="val">›</span></button>
+    </div>
+    <h2>Security</h2>
+    <div class="group">
+      <button class="set-row" data-act="logout"><span>Sign out</span><span class="val">›</span></button>
     </div>
     <p class="footnote">Your data is stored only on this device, in this browser. Download a backup regularly to keep it safe or move it to another device.</p>
   </div>`;
@@ -754,6 +759,7 @@ const actions = {
     save(); render(); toast('Sorted A–Z');
   },
   accounts: openAccounts,
+  logout: () => { if (confirm('Sign out of this device?')) logout(); },
   'pick-theme': () => openChoices('Dark Mode', Object.entries(THEME_LABELS).map(([value, label]) => ({ value, label })),
     state.settings.theme, (v) => { state.settings.theme = v; save(); render(); }),
   'pick-font': () => openChoices('Summary Font', Object.entries(FONT_LABELS).map(([value, label]) => ({ value, label })),
@@ -844,4 +850,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-render();
+requireLogin().then(render);
