@@ -6,6 +6,7 @@ import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
 import { isOFX, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
+import { applyRuleImport, planRuleImport, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -157,6 +158,7 @@ function render() {
     settings: renderSettings,
     reports: renderReports,
     uploaded: renderUploaded,
+    rules: renderRules,
   };
   $('#screen').innerHTML = views[ui.tab]();
   const pending = state.uploads.filter((u) => u.status === 'pending').length;
@@ -164,7 +166,8 @@ function render() {
   badge.textContent = pending > 99 ? '99+' : String(pending);
   badge.hidden = !pending;
   document.querySelectorAll('.tab').forEach((b) => {
-    const active = b.dataset.tab === ui.tab || (ui.tab === 'reports' && b.dataset.tab === 'spending');
+    const active = b.dataset.tab === ui.tab || (ui.tab === 'reports' && b.dataset.tab === 'spending')
+      || (ui.tab === 'rules' && b.dataset.tab === 'settings');
     b.classList.toggle('active', active);
     b.setAttribute('aria-current', active ? 'page' : 'false');
   });
@@ -1045,31 +1048,84 @@ function ruleSummary(r) {
   return parts.join(' · ') || 'Nothing to fill in';
 }
 
-function openRules() {
+function renderRules() {
   const rules = [...state.rules].sort((a, b) => a.text.localeCompare(b.text));
-  openSheet(`<div class="form"><h2>Note Rules</h2>
-    <p class="sheet-text">When a note contains a rule's text, its values are filled in: while you type a note, and when you
-      <b>Move</b> an uploaded statement line. Capital letters don't matter. If more than one rule matches, the longest
-      text wins, so “Costco Gas” beats “Costco”. You can still change the values before saving.</p>
-    <ul class="acc-list rule-list">${rules.map((r) => `<li><span><b>“${esc(r.text)}”</b><small>${esc(ruleSummary(r))}</small></span>
-      <button type="button" class="mini" data-sact="edit" data-id="${esc(r.id)}" aria-label="Edit the rule for ${esc(r.text)}">✎</button>
-      <button type="button" class="mini danger" data-sact="remove" data-id="${esc(r.id)}" aria-label="Delete the rule for ${esc(r.text)}">✕</button></li>`).join('')
-      || '<li class="empty">No rules yet. Tap Add rule.</li>'}</ul>
-    <div class="actions">
-      <button type="button" class="btn" data-sact="cancel">Close</button>
-      <button type="button" class="btn primary" data-sact="add">Add rule</button>
-    </div></div>`, {
-    cancel: () => { closeSheet(); render(); },
-    add: () => openRuleForm(null),
-    edit: (el) => openRuleForm(state.rules.find((r) => r.id === el.dataset.id)),
-    remove: (el) => {
-      const r = state.rules.find((x) => x.id === el.dataset.id);
-      if (!r || !confirm(`Delete the rule for “${r.text}”?`)) return;
-      state.rules = state.rules.filter((x) => x.id !== r.id);
-      save(); openRules();
+  return `
+  <header class="bar">
+    <button class="link" data-act="rules-back">‹ Settings</button>
+    <h1 class="title">Note Rules</h1>
+    <button class="link plus" data-act="rule-add" aria-label="Add rule">+</button>
+  </header>
+  <p class="page-text">When a note contains a rule's text, its values are filled in: while you type a note, and when you
+    <b>Move</b> an uploaded statement line. Capital letters don't matter. If more than one rule matches, the longest
+    text wins, so “Costco Gas” beats “Costco”. You can still change the values before saving.</p>
+  <div class="rules-tools">
+    <button class="btn small" data-act="rules-import">Import</button>
+    <button class="btn small" data-act="rules-export" ${rules.length ? '' : 'disabled'}>Export (Excel)</button>
+  </div>
+  <ul class="list">${rules.length ? rules.map((r) => `<li class="rule-row">
+    <button class="row-main" data-act="rule-edit" data-id="${esc(r.id)}" aria-label="Edit the rule for ${esc(r.text)}">
+      <span class="row-title">“${esc(r.text)}”</span><span class="row-sub">${esc(ruleSummary(r))}</span></button>
+    <button class="mini danger" data-act="rule-del" data-id="${esc(r.id)}" aria-label="Delete the rule for ${esc(r.text)}">✕</button>
+  </li>`).join('') : `<li class="empty up-empty">
+    <p><b>No rules yet</b></p>
+    <p>Add a rule like “Costco Whse” → Shopping, Home, Costco. Or import rules from an Excel or CSV file
+      with the columns Note contains, Category, Main Category, Shop and Pay Method.</p>
+    <button class="btn primary" data-act="rule-add">Add rule</button></li>`}</ul>`;
+}
+
+function showRules() {
+  ui.tab = 'rules';
+  render();
+  $('#screen').scrollTop = 0;
+}
+
+function deleteRule(id) {
+  const r = state.rules.find((x) => x.id === id);
+  if (!r || !confirm(`Delete the rule for “${r.text}”?`)) return;
+  state.rules = state.rules.filter((x) => x.id !== r.id);
+  save(); render(); toast('Rule deleted');
+}
+
+$('#rules-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  const fail = (msg) => openSheet(`<div class="form"><h2>Can't import these rules</h2><p class="sheet-text">${esc(msg)}</p>
+    <div class="actions"><button class="btn primary" data-sact="cancel">OK</button></div></div>`, { cancel: closeSheet });
+  let plan;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let rows;
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) rows = await readXlsx(bytes, 'Rules');
+    else if (/\.xls$/i.test(file.name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
+      throw new Error('Old .xls files are not supported. In Excel, use File → Save As → Excel Workbook (.xlsx), then import that.');
+    } else rows = parseCSV(new TextDecoder().decode(bytes));
+    plan = planRuleImport(rows, state);
+  } catch (err) {
+    return fail(err.message || 'The file could not be read.');
+  }
+  if (plan.error) return fail(plan.error);
+  const lines = [
+    plan.add.length && `<li><b>${plan.add.length}</b> new rule${plan.add.length === 1 ? '' : 's'}</li>`,
+    plan.update.length && `<li><b>${plan.update.length}</b> existing rule${plan.update.length === 1 ? '' : 's'} updated (same text)</li>`,
+    plan.unchanged && `<li>${plan.unchanged} already the same: left as they are</li>`,
+    plan.skipped && `<li>${plan.skipped} row${plan.skipped === 1 ? '' : 's'} skipped (no text, or nothing to fill in)</li>`,
+    ...Object.entries(plan.newItems).map(([list, names]) => `<li>New ${esc(RULE_LIST_LABELS[list])}: ${esc(names.join(', '))}</li>`),
+  ].filter(Boolean);
+  const count = plan.add.length + plan.update.length;
+  openSheet(`<div class="form"><h2>Import Note Rules</h2>
+    <p class="sheet-text">From <b>${esc(file.name)}</b>:</p><ul class="sheet-list">${lines.join('') || '<li>No rules found</li>'}</ul>
+    <p class="sheet-text">Your other rules stay as they are.</p>
+    <div class="actions"><button class="btn" data-sact="cancel">Cancel</button>
+      <button class="btn primary" data-sact="go" ${count ? '' : 'disabled'}>${count ? `Import ${count} rule${count === 1 ? '' : 's'}` : 'Nothing to import'}</button></div></div>`, {
+    cancel: closeSheet,
+    go: () => {
+      const n = applyRuleImport(state, plan, L.uid);
+      closeSheet(); save(); render(); toast(`${n} rule${n === 1 ? '' : 's'} imported`);
     },
   });
-}
+});
 
 function openRuleForm(rule) {
   const select = (name, label, list, value, hint = '') => `<label class="field"><span>${label}</span><select name="${name}">
@@ -1084,10 +1140,10 @@ function openRuleForm(rule) {
     ${select('shopId', 'Shop', state.shops, rule?.shopId)}
     ${select('payMethodId', 'Pay Method', state.payMethods, rule?.payMethodId)}
     <div class="actions">
-      <button type="button" class="btn" data-sact="back">Back</button>
+      <button type="button" class="btn" data-sact="back">Cancel</button>
       <button type="submit" class="btn primary">Save</button>
     </div></form>`, {
-    back: openRules,
+    back: closeSheet,
     submit: (form) => {
       const fd = new FormData(form);
       const text = String(fd.get('text') || '').replace(/\s+/g, ' ').trim();
@@ -1100,7 +1156,7 @@ function openRuleForm(rule) {
       const live = rule && state.rules.find((r) => r.id === rule.id);
       if (live) Object.assign(live, rec);
       else state.rules.push({ id: L.uid(), ...rec });
-      save(); openRules(); toast('Rule saved');
+      closeSheet(); save(); render(); toast('Rule saved');
     },
   });
 }
@@ -1427,7 +1483,7 @@ function openHelp() {
       <li>Tap a category on the summary to see its transactions.</li>
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
-      <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins.</li>
+      <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
@@ -1533,7 +1589,13 @@ const actions = {
     ui.sort, (v) => { ui.sort = v; render(); }),
   files: openFiles,
   'upload-stmt': () => $('#stmt-file').click(),
-  rules: () => openRules(),
+  rules: showRules,
+  'rules-back': () => { ui.tab = 'settings'; render(); },
+  'rule-add': () => openRuleForm(null),
+  'rule-edit': (el) => openRuleForm(state.rules.find((r) => r.id === el.dataset.id)),
+  'rule-del': (el) => deleteRule(el.dataset.id),
+  'rules-import': () => $('#rules-file').click(),
+  'rules-export': () => download(`note-rules-${L.toISO(new Date())}.xlsx`, buildXlsx(rulesSheets(state)), XLSX_TYPE),
   'up-move': (el) => moveUpload(el.dataset.id),
   'up-delete': (el) => {
     const u = state.uploads.find((x) => x.id === el.dataset.id);
