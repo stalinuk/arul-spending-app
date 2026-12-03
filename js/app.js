@@ -2,6 +2,8 @@ import * as L from './logic.js';
 import { requireLogin, logout, verifyCredentials } from './auth.js';
 import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.js';
 import * as Sync from './sync.js';
+import { buildXlsx, readXlsx } from './xlsx.js';
+import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
 
 const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
@@ -262,7 +264,7 @@ function renderTransactions() {
       ${state.accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === ui.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
     </select>
     ${arrows()}
-    <button class="link" data-act="export-csv">Export</button>
+    <button class="link small" data-act="files">Import/Export</button>
   </div>
   ${ui.categoryId !== null ? `<div class="chip-row"><button class="chip" data-act="clear-cat">${esc(cat ? `${cat.icon} ${cat.name}` : 'Uncategorized')} ✕</button></div>` : ''}
   <div class="totals">
@@ -397,6 +399,9 @@ function renderSettings() {
     <div class="group">
       <button class="set-row" data-act="backup"><span>Download backup (JSON)</span><span class="val">›</span></button>
       <button class="set-row" data-act="restore"><span>Restore from backup</span><span class="val">›</span></button>
+      <button class="set-row" data-act="import-tx"><span>Import transactions (Excel or CSV)</span><span class="val">›</span></button>
+      <button class="set-row" data-act="sample-xlsx"><span>Download sample Excel</span><span class="val">›</span></button>
+      <button class="set-row" data-act="export-all-xlsx"><span>Export all transactions (Excel)</span><span class="val">›</span></button>
       <button class="set-row" data-act="export-all"><span>Export all transactions (CSV)</span><span class="val">›</span></button>
       <button class="set-row" data-act="sample"><span>Load sample data</span><span class="val">›</span></button>
       <button class="set-row danger" data-act="erase"><span>Erase all data</span><span class="val">›</span></button>
@@ -799,6 +804,108 @@ function openAccounts() {
   });
 }
 
+// ---------- Import / export ----------
+
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const fileLabel = () => range().label.replace(/[^\w-]+/g, '-');
+
+/** The transactions currently shown on the Transactions tab, in display order. */
+function viewTxns() {
+  let txns = periodTxns({ accountId: ui.accountId || null });
+  if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
+  return L.sortTransactions(txns, ui.sort);
+}
+
+function downloadSample() {
+  download('arul-spending-sample.xlsx', buildXlsx(workbookSheets(state, [], { sample: true })), XLSX_TYPE);
+  toast('Sample Excel downloaded');
+}
+
+function openFiles() {
+  const choice = (act, title, sub) => `<button class="choice" data-sact="${act}"><span><b>${title}</b><br><small>${sub}</small></span><span aria-hidden="true">›</span></button>`;
+  openSheet(`<div class="form"><h2>Import / Export</h2><div class="choices">
+    ${choice('import', 'Import from Excel or CSV', 'Add expenses and income from a .xlsx or .csv file')}
+    ${choice('sample', 'Download sample Excel', 'A template with dropdowns for your categories and lists')}
+    ${choice('xlsx', 'Export this view to Excel', `${esc(range().label)}, with the current filters`)}
+    ${choice('csv', 'Export this view to CSV', 'For other apps and spreadsheets')}
+    </div><div class="actions"><button class="btn" data-sact="cancel">Close</button></div></div>`, {
+    cancel: closeSheet,
+    import: () => { closeSheet(); $('#tx-file').click(); },
+    sample: () => { closeSheet(); downloadSample(); },
+    xlsx: () => { closeSheet(); actions['export-xlsx'](); },
+    csv: () => { closeSheet(); actions['export-csv'](); },
+  });
+}
+
+$('#tx-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+    let rows;
+    if (isZip) rows = await readXlsx(bytes);
+    else if (/\.xls$/i.test(file.name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
+      throw new Error('Old .xls files are not supported. In Excel, use File → Save As → Excel Workbook (.xlsx), then import that.');
+    } else rows = parseCSV(new TextDecoder().decode(bytes));
+    openImportPreview(file.name, rows);
+  } catch (err) {
+    openSheet(`<div class="form"><h2>Can't read this file</h2><p class="sheet-text">${esc(err.message || 'The file could not be read.')}</p>
+      <div class="actions"><button class="btn primary" data-sact="cancel">OK</button></div></div>`, { cancel: closeSheet });
+  }
+});
+
+function openImportPreview(fileName, rows) {
+  const opts = { createMissing: true, skipDuplicates: true, dayFirst: false };
+  const show = () => {
+    const plan = planImport(rows, state, opts);
+    if (plan.error) {
+      openSheet(`<div class="form"><h2>Can't import this file</h2><p class="sheet-text">${esc(plan.error)}</p>
+        <div class="actions"><button class="btn" data-sact="sample">Download sample Excel</button><button class="btn primary" data-sact="cancel">OK</button></div></div>`,
+      { cancel: closeSheet, sample: () => { closeSheet(); downloadSample(); } });
+      return;
+    }
+    const t = plan.totals;
+    const n = plan.rows.length;
+    const plural = (k, word) => `${k} ${word}${k === 1 ? '' : 's'}`;
+    const newList = Object.entries(plan.newItems).filter(([, v]) => v.length)
+      .map(([k, v]) => `<li><b>${NEW_ITEM_LABELS[k]}:</b> ${esc(v.map((x) => x.name).join(', '))}</li>`).join('');
+    const errs = plan.errors;
+    openSheet(`<div class="form" id="import-preview">
+      <h2>Import preview</h2>
+      <p class="sheet-text file-name">${esc(fileName)}</p>
+      <ul class="import-summary">
+        <li class="${n ? 'ok' : 'bad'}">${n ? `<b>${plural(n, 'transaction')} ready:</b> ${plural(t.expenseCount, 'expense')} (${money(t.expense)}), ${t.incomeCount} income (${money(t.income)})`
+    : 'No transactions to import.'}${plan.dateRange ? `<br><small>${esc(L.formatDateLong(plan.dateRange[0]))} to ${esc(L.formatDateLong(plan.dateRange[1]))}</small>` : ''}</li>
+        ${plan.duplicates ? `<li>${plural(plan.duplicates, 'row')} already in the app ${opts.skipDuplicates ? 'will be skipped' : 'will be added again'}.</li>` : ''}
+        ${errs.length ? `<li class="bad"><b>${plural(errs.length, 'row')} can't be imported:</b><ul>${errs.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join('')}${errs.length > 6 ? `<li>…and ${errs.length - 6} more</li>` : ''}</ul></li>` : ''}
+        ${newList ? `<li><b>${opts.createMissing ? 'New values to add:' : 'Not found (left empty):'}</b><ul>${newList}</ul></li>` : ''}
+      </ul>
+      <label class="check"><input type="checkbox" name="createMissing" ${opts.createMissing ? 'checked' : ''}> Add missing categories and list values</label>
+      <label class="check"><input type="checkbox" name="skipDuplicates" ${opts.skipDuplicates ? 'checked' : ''}> Skip rows already in the app</label>
+      ${plan.ambiguousDates || opts.dayFirst ? `<label class="field"><span>${plural(plan.ambiguousDates, 'text date')} could be read either way. Dates in this file are:</span>
+        <select name="dayFirst"><option value="0">Month first (MM/DD/YYYY)</option><option value="1" ${opts.dayFirst ? 'selected' : ''}>Day first (DD/MM/YYYY)</option></select></label>` : ''}
+      <div class="actions">
+        <button type="button" class="btn" data-sact="cancel">Cancel</button>
+        <button type="button" class="btn primary" data-sact="go" ${n ? '' : 'disabled'}>Import ${n || ''}</button>
+      </div></div>`, {
+      cancel: closeSheet,
+      change: (el) => {
+        if (el.name === 'dayFirst') opts.dayFirst = el.value === '1';
+        else if (el.name in opts) opts[el.name] = el.checked;
+        show();
+      },
+      go: () => {
+        const added = applyImport(state, plan, L.uid);
+        save(); closeSheet(); render();
+        toast(`Imported ${plural(added, 'transaction')}`);
+      },
+    });
+  };
+  show();
+}
+
 // ---------- Sync ----------
 
 function ago(ts) {
@@ -937,6 +1044,7 @@ function openHelp() {
     <ul>
       <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods.</li>
       <li>Tap a category on the summary to see its transactions.</li>
+      <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts by category and cash flow over time.</li>
@@ -1035,12 +1143,22 @@ const actions = {
   'edit-tx': (el) => openTxForm(state.transactions.find((t) => t.id === el.dataset.id)),
   sort: () => openChoices('Sort transactions', Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
     ui.sort, (v) => { ui.sort = v; render(); }),
+  files: openFiles,
+  'import-tx': () => $('#tx-file').click(),
+  'sample-xlsx': downloadSample,
   'export-csv': () => {
-    let txns = periodTxns({ accountId: ui.accountId || null });
-    if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
+    const txns = viewTxns();
     if (!txns.length) return toast('No transactions to export');
-    download(`transactions-${range().label.replace(/[^\w-]+/g, '-')}.csv`,
-      L.toCSV(L.sortTransactions(txns, ui.sort), state.categories, state.accounts, state), 'text/csv');
+    download(`transactions-${fileLabel()}.csv`, L.toCSV(txns, state.categories, state.accounts, state), 'text/csv');
+  },
+  'export-xlsx': () => {
+    const txns = viewTxns();
+    if (!txns.length) return toast('No transactions to export');
+    download(`transactions-${fileLabel()}.xlsx`, buildXlsx(workbookSheets(state, txns)), XLSX_TYPE);
+  },
+  'export-all-xlsx': () => {
+    if (!state.transactions.length) return toast('No transactions to export');
+    download('transactions-all.xlsx', buildXlsx(workbookSheets(state, L.sortTransactions(state.transactions, 'date-asc'))), XLSX_TYPE);
   },
   'list-view': (el) => { ui.listView = el.dataset.v; ui.editCats = false; render(); },
   'add-item': (el) => openItemForm(el.dataset.list, null),

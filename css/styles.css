@@ -461,6 +461,18 @@ button:disabled { opacity: .35; cursor: default; }
 .steps li { margin-bottom: 6px; }
 .choice small { color: var(--muted); }
 
+.link.small { font-size: 15px; }
+.file-name { color: var(--muted); font-size: 14px; word-break: break-all; text-align: center; margin-top: -8px; }
+.import-summary { margin: 0 0 12px; padding: 0; list-style: none; line-height: 1.45; }
+.import-summary > li { padding: 10px 12px; margin-bottom: 8px; border-radius: 10px; background: var(--surface); }
+.import-summary > li.ok { border-left: 4px solid var(--green); }
+.import-summary > li.bad { border-left: 4px solid var(--red); }
+.import-summary ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.import-summary small { color: var(--muted); }
+.check { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 16px; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.choice { align-items: center; gap: 10px; }
+
 .help ul { padding-left: 20px; line-height: 1.5; }
 .help li { margin-bottom: 8px; }
 

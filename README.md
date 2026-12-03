@@ -19,6 +19,10 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
+- **Import from Excel or CSV**: Transactions → Import/Export adds expenses and income from a .xlsx or .csv file.
+  A preview shows what will be added, rows with problems, duplicates already in the app (skipped by default) and new
+  category/list values. **Download sample Excel** gives a template whose Category, Main Category, Shop, Pay Method and
+  Account columns are dropdowns filled from your own lists. The current view or everything can be exported to Excel or CSV.
 - **GitHub Sync**: keeps the same data on all your devices through a secret Gist in your GitHub account,
   encrypted with your password. Changes merge record by record, so edits on two devices are both kept.
 - **Backups**: download all data as JSON and restore it, export everything as CSV, load sample data, or erase everything.
@@ -43,6 +47,8 @@ To use it on a phone, open the hosted URL and choose **Add to Home Screen**.
 | `index.html` | App shell: screen container, tab bar, dialog |
 | `css/styles.css` | All styles, with light and dark themes |
 | `js/app.js` | State, storage (localStorage), screens, dialogs and events |
+| `js/xlsx.js` | Dependency-free .xlsx writer (with dropdowns) and reader |
+| `js/importer.js` | Spreadsheet import (column matching, dates, duplicates) and sample/export workbooks |
 | `js/sync.js` | GitHub Gist sync: connect, pull, merge, push |
 | `js/merge.js` | Change stamping and record-level merging (pure) |
 | `js/crypto.js` | Key derivation and AES-GCM encryption (pure) |
