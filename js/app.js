@@ -253,7 +253,7 @@ function boardRow(c, type, factor) {
   let extra = '';
   if (budget) {
     const over = c.amount > budget;
-    extra = `<span class="budget"><span class="${over ? 'over' : ''}" style="width:${Math.min(100, (c.amount / budget) * 100)}%"></span></span>
+    extra = `<span class="budget"><span class="${over ? 'over' : ''}" style="width:${Math.max(0, Math.min(100, (c.amount / budget) * 100))}%"></span></span>
       <span class="budget-text">of ${money(budget)} · ${over ? `${money(c.amount - budget)} over` : `${money(budget - c.amount)} left`}</span>`;
   }
   return `<button class="board-row sub" data-act="drill" data-id="${esc(c.id ?? '')}" data-type="${type}">
@@ -683,11 +683,11 @@ function barChart(items, fmt) {
 }
 
 function pieChart(items, fmt) {
-  const total = items.reduce((n, i) => n + i.value, 0) || 1;
+  const total = items.reduce((n, i) => n + Math.max(0, i.value), 0) || 1;
   const cx = 130; const cy = 130; const R = 120; const r = 70;
   let a = -Math.PI / 2;
   const pt = (rad, ang) => `${(cx + rad * Math.cos(ang)).toFixed(2)} ${(cy + rad * Math.sin(ang)).toFixed(2)}`;
-  const slices = items.map((it) => {
+  const slices = items.filter((it) => it.value > 0).map((it) => {
     const frac = it.value / total;
     if (frac >= 0.9999) {
       return `<circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="${it.color}" stroke-width="${R - r}"><title>${esc(it.label)}</title></circle>`;
@@ -713,7 +713,7 @@ function flowChart(flow) {
   const max = Math.max(...flow.map((b) => Math.max(b.income, b.expense))) || 1;
   const bars = flow.map((b, i) => {
     const x = gap + i * (gw + gap);
-    const hi = (b.income / max) * ch; const he = (b.expense / max) * ch;
+    const hi = Math.max(0, (b.income / max) * ch); const he = Math.max(0, (b.expense / max) * ch);
     return `<rect x="${x}" y="${top + ch - hi}" width="${bw}" height="${hi}" rx="3" fill="var(--green)"><title>${esc(b.label)} income: ${esc(money(b.income))}</title></rect>
       <rect x="${x + bw + inner}" y="${top + ch - he}" width="${bw}" height="${he}" rx="3" fill="var(--red)"><title>${esc(b.label)} expense: ${esc(money(b.expense))}</title></rect>
       <text x="${x + gw / 2}" y="${H - bottom + 18}" class="l">${esc(b.label)}</text>`;
@@ -812,7 +812,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       <small class="field-hint rule-hint" aria-live="polite">${firstMatch ? esc(`Filled in by the rule for “${firstMatch.text}”`) : ''}</small></label>
     <div class="pair">
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
-      <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}"></label>
+      <input name="amount" type="number" inputmode="decimal" step="0.01" required value="${esc(t.amount)}"></label>
     ${opts.yearButtons ? '' : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
     </div>
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date <span class="label-hint">(− / + change the year)</span></label>
@@ -876,7 +876,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     submit: (form) => {
       const fd = new FormData(form);
       const amount = L.round2(parseFloat(fd.get('amount')));
-      if (!(amount > 0)) return toast('Enter an amount above zero');
+      if (!Number.isFinite(amount)) return toast('Enter an amount');
       const rec = {
         type: fd.get('type') === 'income' ? 'income' : 'expense',
         amount,
