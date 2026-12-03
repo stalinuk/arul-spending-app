@@ -5,6 +5,8 @@ import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
 import { isOFX, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
+import { statementFromPdf } from './pdfstatement.js';
+import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
@@ -901,7 +903,7 @@ function renderUploaded() {
     <p><b>No uploaded transactions</b></p>
     <p>Upload a statement downloaded from your bank or card website. Its transactions wait here for review:
       <b>Move</b> lets you edit one and add it to your transactions, <b>Delete</b> removes it.</p>
-    <p>Accepted files: CSV, Excel (.xlsx), OFX and QFX.</p>
+    <p>Accepted files: PDF, CSV, Excel (.xlsx), OFX and QFX.</p>
     <button class="btn primary" data-act="upload-stmt">Upload statement</button></li>`}</ul>`;
 }
 
@@ -950,7 +952,9 @@ $('#stmt-file').addEventListener('change', async (e) => {
     } else if (/\.xls$/i.test(file.name) || (bytes[0] === 0xd0 && bytes[1] === 0xcf)) {
       throw new Error('Old .xls files are not supported. Download the statement as CSV, or save it in Excel as .xlsx.');
     } else if (/\.pdf$/i.test(file.name) || (bytes[0] === 0x25 && bytes[1] === 0x50)) {
-      throw new Error('PDF statements cannot be read. On your bank or card website, download the transactions as CSV, Excel, OFX or QFX instead (often under "Download" or "Export").');
+      const pages = await readPdfPages(bytes);
+      if (!pages) return;
+      parse = (o) => statementFromPdf(pages, o);
     } else {
       const text = new TextDecoder().decode(bytes);
       if (isOFX(text)) { const res = parseOFX(text); parse = () => res; } else { const rows = parseCSV(text); parse = (o) => statementFromRows(rows, o); }
@@ -961,6 +965,35 @@ $('#stmt-file').addEventListener('change', async (e) => {
       <div class="actions"><button class="btn primary" data-sact="cancel">OK</button></div></div>`, { cancel: closeSheet });
   }
 });
+
+// PDF statements are read on this device with pdf.js. A password, if the PDF has one, only opens the file and is not kept.
+async function readPdfPages(bytes) {
+  let password;
+  for (;;) {
+    openSheet('<div class="form"><h2>Reading statement…</h2><p class="sheet-text">Reading the PDF on this device.</p></div>');
+    try {
+      return await pdfTextItems(bytes, password);
+    } catch (err) {
+      if (!(err instanceof PdfPasswordError)) throw err;
+      password = await askPdfPassword(err.wrong);
+      if (password == null) { closeSheet(); return null; }
+    }
+  }
+}
+
+function askPdfPassword(wrong) {
+  return new Promise((resolve) => {
+    openSheet(`<form class="form" autocomplete="off"><h2>PDF password</h2>
+      <p class="sheet-text">${wrong ? 'That password is not right. Try again.'
+    : 'This statement is protected with a password. It is used only to open the file on this device and is not saved.'}</p>
+      <label class="field"><span>Password</span><input type="password" name="pdfpw" autocomplete="off" autofocus></label>
+      <div class="actions"><button type="button" class="btn" data-sact="cancel">Cancel</button>
+        <button type="submit" class="btn primary">Open</button></div></form>`, {
+      cancel: () => resolve(null),
+      submit: (form) => resolve(form.elements.pdfpw.value),
+    });
+  });
+}
 
 function openUploadPreview(fileName, parse) {
   const opts = { dayFirst: false, negativeIs: undefined, accountId: '', payMethodId: '' };
@@ -1265,7 +1298,7 @@ function openHelp() {
     <ul>
       <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods.</li>
       <li>Tap a category on the summary to see its transactions.</li>
-      <li><b>Uploaded</b>: upload a bank or card statement (CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
+      <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>

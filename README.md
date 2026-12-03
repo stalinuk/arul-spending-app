@@ -21,7 +21,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
-- **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (CSV, Excel, OFX or QFX).
+- **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (PDF, CSV, Excel, OFX or QFX). PDFs are read on your device with pdf.js; password-protected PDFs ask for the password, which is not saved. Scanned (picture) PDFs cannot be read.
   Its transactions go to the **Uploaded** screen only. **Delete** removes one; **Move** opens it in the transaction form,
   pre-filled (category, shop and pay method are suggested from what you chose last time for the same merchant, and
   Walmart/Costco are recognised as shops), and **Move to Original Transactions** adds it to your transactions.
@@ -55,6 +55,9 @@ To use it on a phone, open the hosted URL and choose **Add to Home Screen**.
 | `css/styles.css` | All styles, with light and dark themes |
 | `js/app.js` | State, storage (localStorage), screens, dialogs and events |
 | `js/statement.js` | Bank statement reading (CSV/Excel/OFX), duplicate checks and Move suggestions |
+| `js/pdftext.js` | Reads the text of a PDF with pdf.js (loaded only when a PDF is uploaded) |
+| `js/pdfstatement.js` | Finds the transactions in a PDF statement: dates, amounts, columns, sections and running balances |
+| `vendor/pdfjs/` | [pdf.js](https://github.com/mozilla/pdf.js) 6.5.438 legacy build, Apache-2.0 (see its LICENSE) |
 | `js/xlsx.js` | Dependency-free .xlsx writer (with dropdowns) and reader |
 | `js/importer.js` | Spreadsheet import (column matching, dates, duplicates) and sample/export workbooks |
 | `js/sync.js` | GitHub Gist sync: connect, pull, merge, push |
