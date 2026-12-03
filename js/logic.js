@@ -193,7 +193,7 @@ export function compareTotals(txnsA, txnsB, field, items, emptyName = 'Not set')
     const ra = a.get(id); const rb = b.get(id);
     const va = ra?.amount ?? 0; const vb = rb?.amount ?? 0;
     return { id, name: (ra ?? rb).name, icon: (ra ?? rb).icon, a: va, b: vb, diff: round2(vb - va), pct: pct(va, vb) };
-  }).sort((x, y) => Math.max(y.a, y.b) - Math.max(x.a, x.b) || x.name.localeCompare(y.name));
+  }).sort((x, y) => Math.max(Math.abs(y.a), Math.abs(y.b)) - Math.max(Math.abs(x.a), Math.abs(x.b)) || x.name.localeCompare(y.name));
   const ta = round2(rows.reduce((n, r) => n + r.a, 0));
   const tb = round2(rows.reduce((n, r) => n + r.b, 0));
   return { rows, total: { a: ta, b: tb, diff: round2(tb - ta), pct: pct(ta, tb) } };

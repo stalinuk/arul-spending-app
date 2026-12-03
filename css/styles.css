@@ -632,3 +632,10 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .row-sub, .row-comment { font-size: 12.5px; }
 .row-amount { font-size: 16px; }
 .chev { font-size: 20px; }
+
+/* Reports: the tab rows fit a phone's width instead of running off the right edge. */
+.report .subbar .seg { display: flex; width: 100%; max-width: 480px; }
+.report .subbar .seg > button { flex: 1 1 0; min-width: 0; padding: 6px 4px; font-size: 15px; }
+.report-tools { gap: 8px; padding: 4px 8px 10px; }
+.report-tools .seg { max-width: 100%; }
+.report-tools .seg.small > button { padding: 5px 10px; font-size: 14px; }

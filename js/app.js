@@ -554,11 +554,11 @@ function compareChart(items, labelA, labelB) {
   const gw = bw * 2 + inner;
   const W = Math.max(320, items.length * (gw + gap) + gap);
   const ch = H - top - bottom;
-  const max = Math.max(...items.map((i) => Math.max(i.a, i.b))) || 1;
+  const max = Math.max(...items.map((i) => Math.max(Math.abs(i.a), Math.abs(i.b)))) || 1;
   const bars = items.map((it, i) => {
     const x = gap + i * (gw + gap);
-    const ha = it.a ? Math.max(2, (it.a / max) * ch) : 0;
-    const hb = it.b ? Math.max(2, (it.b / max) * ch) : 0;
+    const ha = it.a ? Math.max(2, (Math.abs(it.a) / max) * ch) : 0;
+    const hb = it.b ? Math.max(2, (Math.abs(it.b) / max) * ch) : 0;
     return `<rect x="${x}" y="${top + ch - ha}" width="${bw}" height="${ha}" rx="3" fill="var(--cmp-a)"><title>${esc(it.label)}, ${esc(labelA)}: ${esc(money(it.a))}</title></rect>
       <rect x="${x + bw + inner}" y="${top + ch - hb}" width="${bw}" height="${hb}" rx="3" fill="var(--accent)"><title>${esc(it.label)}, ${esc(labelB)}: ${esc(money(it.b))}</title></rect>
       <text x="${x + gw / 2}" y="${H - bottom + 20}" class="l">${esc(trunc(it.label, 10))}</text>`;
@@ -615,7 +615,7 @@ function renderReports() {
     const firstCol = { all: 'Year', yearly: 'Month', quarterly: 'Month' }[period] ?? 'Day';
     // Days with nothing recorded are left out of the table; months and years are always listed.
     const shown = byMonth || period === 'all' ? flow : flow.filter((b) => b.income || b.expense);
-    const net = (i, e) => `<span class="${i - e < 0 ? 'neg' : 'pos'}">${money(i - e, { sign: true })}</span>`;
+    const net = (i, e) => { const v = L.round2(Math.abs(i) - Math.abs(e)); return `<span class="${v < 0 ? 'neg' : 'pos'}">${money(v, { sign: true })}</span>`; };
     const rowLabel = (b) => (period === 'monthly' ? `${b.label} ${esc(repRange().label.split(' ')[0].slice(0, 3))}` : esc(b.label));
     const foot = [['Total', money(sum.income), money(sum.expense), net(sum.income, sum.expense)]];
     if (byMonth) {
@@ -670,9 +670,9 @@ function barChart(items, fmt) {
   const bw = 56; const gap = 30; const top = 34; const bottom = 34; const H = 280;
   const W = Math.max(320, items.length * (bw + gap) + gap);
   const ch = H - top - bottom;
-  const max = Math.max(...items.map((i) => i.value)) || 1;
+  const max = Math.max(...items.map((i) => Math.abs(i.value))) || 1;
   const bars = items.map((it, i) => {
-    const h = Math.max(2, (it.value / max) * ch);
+    const h = Math.max(2, (Math.abs(it.value) / max) * ch);
     const x = gap + i * (bw + gap);
     const y = top + ch - h;
     return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="6" fill="${it.color}"><title>${esc(it.label)}: ${esc(fmt(it.value))}</title></rect>
@@ -684,12 +684,12 @@ function barChart(items, fmt) {
 }
 
 function pieChart(items, fmt) {
-  const total = items.reduce((n, i) => n + Math.max(0, i.value), 0) || 1;
+  const total = items.reduce((n, i) => n + Math.abs(i.value), 0) || 1;
   const cx = 130; const cy = 130; const R = 120; const r = 70;
   let a = -Math.PI / 2;
   const pt = (rad, ang) => `${(cx + rad * Math.cos(ang)).toFixed(2)} ${(cy + rad * Math.sin(ang)).toFixed(2)}`;
-  const slices = items.filter((it) => it.value > 0).map((it) => {
-    const frac = it.value / total;
+  const slices = items.filter((it) => it.value).map((it) => {
+    const frac = Math.abs(it.value) / total;
     if (frac >= 0.9999) {
       return `<circle cx="${cx}" cy="${cy}" r="${(R + r) / 2}" fill="none" stroke="${it.color}" stroke-width="${R - r}"><title>${esc(it.label)}</title></circle>`;
     }
@@ -711,10 +711,10 @@ function flowChart(flow) {
   const gw = bw * 2 + inner;
   const W = Math.max(320, flow.length * (gw + gap) + gap);
   const ch = H - top - bottom;
-  const max = Math.max(...flow.map((b) => Math.max(b.income, b.expense))) || 1;
+  const max = Math.max(...flow.map((b) => Math.max(Math.abs(b.income), Math.abs(b.expense)))) || 1;
   const bars = flow.map((b, i) => {
     const x = gap + i * (gw + gap);
-    const hi = Math.max(0, (b.income / max) * ch); const he = Math.max(0, (b.expense / max) * ch);
+    const hi = (Math.abs(b.income) / max) * ch; const he = (Math.abs(b.expense) / max) * ch;
     return `<rect x="${x}" y="${top + ch - hi}" width="${bw}" height="${hi}" rx="3" fill="var(--green)"><title>${esc(b.label)} income: ${esc(money(b.income))}</title></rect>
       <rect x="${x + bw + inner}" y="${top + ch - he}" width="${bw}" height="${he}" rx="3" fill="var(--red)"><title>${esc(b.label)} expense: ${esc(money(b.expense))}</title></rect>
       <text x="${x + gw / 2}" y="${H - bottom + 18}" class="l">${esc(b.label)}</text>`;
