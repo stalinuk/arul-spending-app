@@ -717,7 +717,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   openSheet(`
-  <form class="form" id="tx-form">
+  <form class="form tx-compact" id="tx-form">
     <h2>${esc(opts.title ?? `${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}`)}</h2>
     <div class="seg full" role="radiogroup" aria-label="Type">
       <label><input type="radio" name="type" value="expense" ${t.type !== 'income' ? 'checked' : ''}><span>Expense</span></label>
@@ -725,20 +725,26 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off" ${tx || opts.draft ? '' : 'autofocus'}>
       <small class="field-hint rule-hint" aria-live="polite">${firstMatch ? esc(`Filled in by the rule for “${firstMatch.text}”`) : ''}</small></label>
+    <div class="pair">
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}"></label>
-    <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
-    ${listField('mainCategories')}
-    ${listField('shops')}
-    ${listField('payMethods')}
+    ${opts.yearButtons ? '' : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
+    </div>
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date</label>
       <div class="date-year">
         <button type="button" class="year-btn" data-sact="year-down" aria-label="One year earlier">−</button>
         <input id="tx-date" name="date" type="date" required value="${esc(t.date)}">
         <button type="button" class="year-btn" data-sact="year-up" aria-label="One year later">+</button>
-      </div><small class="field-hint">− / + change the year</small></div>`
-    : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
-    <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
+      </div><small class="field-hint">− / + change the year</small></div>` : ''}
+    <div class="pair">
+    <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
+    ${listField('mainCategories')}
+    </div>
+    <div class="pair">
+    ${listField('shops')}
+    ${listField('payMethods')}
+    </div>
+    <label class="field"><span>Comments</span><textarea name="comments" rows="2" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
     ${tx ? '<button type="button" class="btn copy-wide" data-sact="copy">⧉ Copy to next month</button>' : ''}
     <div class="actions">

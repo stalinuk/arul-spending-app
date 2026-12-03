@@ -458,6 +458,25 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .year-btn:active { background: var(--line); }
 .up-hint { margin: -6px 0 12px; }
 .field-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.field[hidden] { display: none; }
+
+/* Transaction form: compact, so it fits a phone screen without scrolling. Inputs keep 16px so iPhones don't zoom in. */
+.tx-compact { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.tx-compact h2 { margin: 0 0 6px; font-size: 17px; }
+.tx-compact .seg > label > span { padding: 4px 10px; font-size: 15px; }
+.tx-compact .field { margin: 6px 0; }
+.tx-compact .field > span, .tx-compact .field > label { margin-bottom: 2px; font-size: 12px; }
+.tx-compact .field input, .tx-compact .field select, .tx-compact .field textarea { padding: 7px 9px; font-size: 16px; border-radius: 8px; }
+.tx-compact .field select { text-overflow: ellipsis; }
+.tx-compact .field textarea { min-height: 0; }
+.tx-compact .field-hint { margin-top: 2px; font-size: 11px; }
+.tx-compact .year-btn { flex-basis: 40px; font-size: 20px; }
+.tx-compact .btn { padding: 8px 14px; font-size: 16px; }
+.tx-compact .btn.copy-wide { margin-top: 8px; padding: 6px 14px; font-size: 15px; }
+.tx-compact .actions { margin-top: 10px; }
+.pair { display: flex; gap: 8px; }
+.pair > .field { flex: 1 1 0; min-width: 0; }
+.pair input[type="date"] { min-width: 0; }
 .field input, .field select, .field textarea {
   width: 100%;
   padding: 11px 12px;
