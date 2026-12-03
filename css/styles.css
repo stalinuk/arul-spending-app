@@ -258,6 +258,8 @@ button:disabled { opacity: .35; cursor: default; }
 
 /* ---------- Lists ---------- */
 
+.tx-count { padding: 0 16px 6px; text-align: center; font-size: 13px; color: var(--muted); }
+.tx-count b { color: var(--text); }
 .totals { display: flex; color: #fff; font-size: 17px; }
 .totals > div { flex: 1; padding: 8px; text-align: center; }
 .totals-in { background: var(--green); border-right: 1px solid var(--bg); }

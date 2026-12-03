@@ -303,6 +303,7 @@ function renderTransactions() {
     <button class="link small subbar-side right" data-act="files">Import/Export</button>
   </div>
   ${filterSelects()}
+  <div class="tx-count" aria-live="polite">${txCount(txns)}</div>
   <div class="totals">
     <div class="totals-in">${money(sum.income)}</div>
     <div class="totals-out">${money(sum.expense)}</div>
@@ -310,6 +311,15 @@ function renderTransactions() {
   <ul class="list">
     ${list.length ? list.map(txRow).join('') : `<li class="empty">${filtered ? 'No transactions match these filters in this period.' : 'No transactions in this period. Tap + to add one.'}</li>`}
   </ul>`;
+}
+
+/** "24 transactions · 6 income · 18 expenses" for the Transactions screen. */
+function txCount(txns) {
+  const n = txns.length;
+  const inc = txns.filter((t) => t.type === 'income').length;
+  const parts = [`<b>${n}</b> transaction${n === 1 ? '' : 's'}`];
+  if (n) parts.push(`${inc} income`, `${n - inc} expense${n - inc === 1 ? '' : 's'}`);
+  return parts.join(' · ');
 }
 
 function txRow(t) {
