@@ -361,6 +361,14 @@ function renderList(key) {
   <ul class="list">${rows || `<li class="empty">No ${cfg.many.toLowerCase()} yet. Tap + to add one.</li>`}</ul>`;
 }
 
+function catSub(c, budgets) {
+  const parts = [];
+  const main = itemById('mainCategories', c.mainCategoryId);
+  if (main) parts.push(`Main category: ${main.name}`);
+  if (budgets && c.budget) parts.push(`Budget ${money(c.budget)} / month`);
+  return parts.length ? `<span class="row-sub">${esc(parts.join(' · '))}</span>` : '';
+}
+
 function renderCategories() {
   if (ui.listView !== 'categories') return renderList(ui.listView);
   const cats = state.categories;
@@ -376,7 +384,7 @@ function renderCategories() {
     <li><button class="row" data-act="edit-cat" data-id="${esc(c.id)}">
       <span class="row-icon" aria-hidden="true">${esc(c.icon)}</span>
       <span class="row-main"><span class="row-title">${esc(c.name)}</span>
-        ${budgets && c.budget ? `<span class="row-sub">Budget ${money(c.budget)} / month</span>` : ''}</span>
+        ${catSub(c, budgets)}</span>
       <span class="chev" aria-hidden="true">›</span>
     </button></li>`)).join('');
 
@@ -655,6 +663,12 @@ function openChoices(title, options, current, onPick) {
   });
 }
 
+/** The default main category set on a category (Categories tab), if it still exists. */
+function defaultMainFor(categoryId) {
+  const id = catById(categoryId)?.mainCategoryId;
+  return id && itemById('mainCategories', id) ? id : '';
+}
+
 function catOptions(selected) {
   const cats = state.categories;
   return `${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(`${c.icon} ${c.name}`)}</option>`).join('')}
@@ -682,6 +696,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     type, amount: '', categoryId: ui.categoryId || '', date: defaultDate(), note: '', comments: '',
     mainCategoryId: ui.mainCategoryId || '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
+  if (!tx && t.categoryId && !t.mainCategoryId) t.mainCategoryId = defaultMainFor(t.categoryId);
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   openSheet(`
@@ -693,8 +708,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx || opts.draft ? '' : 'autofocus'}></label>
-    ${listField('mainCategories')}
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
+    ${listField('mainCategories')}
     ${listField('shops')}
     ${listField('payMethods')}
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date</label>
@@ -725,10 +740,14 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     },
     change: (el) => {
       const form = $('#tx-form');
-      if (el.name === 'categoryId' && el.value && !form.mainCategoryId.value) {
-        // Suggest the main category last used with this category.
-        const last = L.sortTransactions(state.transactions.filter((x) => x.categoryId === el.value && itemById('mainCategories', x.mainCategoryId)))[0];
-        if (last) form.mainCategoryId.value = last.mainCategoryId;
+      if (el.name === 'categoryId' && el.value) {
+        // Use the category's default main category; without one, suggest the last one used with it.
+        const main = defaultMainFor(el.value);
+        if (main) form.mainCategoryId.value = main;
+        else if (!form.mainCategoryId.value) {
+          const last = L.sortTransactions(state.transactions.filter((x) => x.categoryId === el.value && itemById('mainCategories', x.mainCategoryId)))[0];
+          if (last) form.mainCategoryId.value = last.mainCategoryId;
+        }
       }
       if (el.name !== 'type') return;
       form.querySelectorAll('.expense-only').forEach((f) => { f.hidden = el.value === 'income'; });
@@ -817,6 +836,7 @@ function deleteItem(key, id) {
   if (!confirm(`Delete “${it.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no ${cfg.one.toLowerCase()}.` : ''}`)) return;
   state[key] = state[key].filter((x) => x.id !== id);
   state.transactions.forEach((t) => { if (t[cfg.field] === id) t[cfg.field] = null; });
+  if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = null; });
   save(); render();
 }
 
@@ -829,6 +849,10 @@ function openCatForm(cat) {
     <fieldset class="icons"><legend>Icon</legend>
       ${ICONS.map((i) => `<label><input type="radio" name="icon" value="${i}" ${i === icon ? 'checked' : ''}><span>${i}</span></label>`).join('')}
     </fieldset>
+    <label class="field"><span>Default main category</span><select name="mainCategoryId">
+      <option value="">None</option>
+      ${state.mainCategories.map((m) => `<option value="${esc(m.id)}" ${m.id === cat?.mainCategoryId ? 'selected' : ''}>${esc(`${m.icon ?? ''} ${m.name}`.trim())}</option>`).join('')}
+    </select><small class="field-hint">Filled in when you choose this category for a transaction; you can still change it.</small></label>
     <label class="field"><span>Monthly spending budget (${esc(state.settings.currency)})</span>
       <input name="budget" type="number" inputmode="decimal" step="0.01" min="0" value="${cat?.budget || ''}" placeholder="Used when Budget Mode is on"></label>
     <div class="actions">
@@ -843,7 +867,7 @@ function openCatForm(cat) {
       const fd = new FormData(form);
       const name = String(fd.get('name')).trim();
       if (!name) return toast('Enter a name');
-      const rec = { name, icon: String(fd.get('icon') || '🏷️'), budget: L.round2(parseFloat(fd.get('budget')) || 0) };
+      const rec = { name, icon: String(fd.get('icon') || '🏷️'), mainCategoryId: String(fd.get('mainCategoryId') || '') || null, budget: L.round2(parseFloat(fd.get('budget')) || 0) };
       const live = cat && catById(cat.id);
       if (live) Object.assign(live, rec);
       else if (cat) state.categories.push({ ...cat, ...rec });

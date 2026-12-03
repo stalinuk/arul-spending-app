@@ -143,3 +143,12 @@ test('possibleDuplicate finds a matching transaction within 3 days', () => {
   assert.equal(possibleDuplicate({ type: 'expense', amount: 42.5, date: '2026-11-25' }, txns), null);
   assert.equal(possibleDuplicate({ type: 'income', amount: 42.5, date: '2026-12-03' }, txns), null);
 });
+
+test('suggestDraft uses the category default main category', () => {
+  const s = state();
+  s.mainCategories.push({ id: 'm2', name: 'Home' });
+  s.categories[0].mainCategoryId = 'm2'; // Groceries -> Home
+  const d = suggestDraft({ type: 'expense', amount: 5, date: '2026-12-01', description: 'CORNER STORE', bankCategory: 'Groceries' }, s);
+  assert.equal(d.categoryId, 'c1');
+  assert.equal(d.mainCategoryId, 'm2');
+});

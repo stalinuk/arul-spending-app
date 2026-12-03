@@ -205,3 +205,13 @@ test('reader handles shared strings, deflate compression and sparse cells like r
   assert.deepEqual(await readXlsx(stored), expected);
   await assert.rejects(readXlsx(new TextEncoder().encode('not a zip at all, just some text')), /not an Excel/);
 });
+
+test('applyImport fills the main category from the category default when the file has none', () => {
+  const s = state();
+  s.categories[1].mainCategoryId = 'm1'; // Fuel -> Food (just for the test)
+  const plan = planImport([['Date', 'Type', 'Amount', 'Category', 'Main Category'], ['2026-12-05', 'Expense', 20, 'Fuel', ''], ['2026-12-06', 'Income', 9, 'Fuel', '']], s);
+  applyImport(s, plan, uid);
+  const [exp, inc] = s.transactions.slice(-2);
+  assert.equal(exp.mainCategoryId, 'm1');
+  assert.equal(inc.mainCategoryId, null);
+});

@@ -198,6 +198,8 @@ export function suggestDraft(upload, state) {
   const knownShop = known && (state.shops ?? []).find((s) => letters(s.name) === letters(known));
   const cat = upload.bankCategory && state.categories.find((c) => norm(c.name) === norm(upload.bankCategory));
   const categoryId = prev?.categoryId ?? cat?.id ?? '';
+  const catDefault = categoryId && state.categories.find((c) => c.id === categoryId)?.mainCategoryId;
+  const defaultMain = catDefault && (state.mainCategories ?? []).some((m) => m.id === catDefault) ? catDefault : undefined;
   const lastMain = categoryId && sortTransactions(state.transactions.filter((t) => t.categoryId === categoryId && t.mainCategoryId))[0];
   const expense = upload.type === 'expense';
   return {
@@ -206,7 +208,7 @@ export function suggestDraft(upload, state) {
     date: upload.date,
     note: (prev?.note || upload.description).slice(0, 80),
     categoryId,
-    mainCategoryId: expense ? (prev?.mainCategoryId ?? lastMain?.mainCategoryId ?? '') : '',
+    mainCategoryId: expense ? (prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '') : '',
     shopId: expense ? (prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : '')) : '',
     payMethodId: expense ? (upload.payMethodId ?? prev?.payMethodId ?? '') : '',
     importedFrom: upload.description,

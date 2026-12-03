@@ -225,6 +225,10 @@ export function applyImport(state, plan, uid) {
       comments: r.comments ?? '',
     };
     for (const f of LIST_FIELDS) t[f.field] = r.type === 'expense' ? resolve(f.list, r.refs[f.field]) : null;
+    if (t.type === 'expense' && !t.mainCategoryId) { // no main category in the file: use the category's default
+      const main = state.categories.find((c) => c.id === t.categoryId)?.mainCategoryId;
+      if (main && (state.mainCategories ?? []).some((m) => m.id === main)) t.mainCategoryId = main;
+    }
     state.transactions.push(t);
   });
   return plan.rows.length;
