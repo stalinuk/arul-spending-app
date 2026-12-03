@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/logic.js';
+
+const ref = new Date(2026, 9, 14); // Wed 14 Oct 2026
+
+test('periodRange covers each period type', () => {
+  assert.deepEqual(L.periodRange('monthly', 0, ref), { start: '2026-10-01', end: '2026-10-31', label: 'October 2026' });
+  assert.deepEqual(L.periodRange('monthly', 4, ref), { start: '2027-02-01', end: '2027-02-28', label: 'February 2027' });
+  assert.deepEqual(L.periodRange('yearly', -1, ref), { start: '2025-01-01', end: '2025-12-31', label: '2025' });
+  assert.deepEqual(L.periodRange('quarterly', 0, ref), { start: '2026-10-01', end: '2026-12-31', label: 'Q4 2026' });
+  assert.deepEqual(L.periodRange('quarterly', 1, ref), { start: '2027-01-01', end: '2027-03-31', label: 'Q1 2027' });
+  const w = L.periodRange('weekly', 0, ref);
+  assert.equal(w.start, '2026-10-12'); // Monday
+  assert.equal(w.end, '2026-10-18');
+  assert.equal(L.periodRange('weekly', 0, new Date(2026, 9, 18)).start, '2026-10-12'); // Sunday stays in the same week
+  assert.deepEqual(L.periodRange('all', 3, ref), { start: null, end: null, label: 'All Time' });
+});
+
+const cats = [
+  { id: 'food', type: 'expense', name: 'Food' },
+  { id: 'fuel', type: 'expense', name: 'Fuel' },
+  { id: 'pay', type: 'income', name: 'Salary' },
+];
+const txns = [
+  { id: 1, type: 'income', amount: 1000, categoryId: 'pay', date: '2026-10-01', accountId: 'a' },
+  { id: 2, type: 'expense', amount: 10.1, categoryId: 'food', date: '2026-10-02', accountId: 'a' },
+  { id: 3, type: 'expense', amount: 20.2, categoryId: 'food', date: '2026-10-20', accountId: 'b' },
+  { id: 4, type: 'expense', amount: 50, categoryId: 'fuel', date: '2026-09-30', accountId: 'a' },
+  { id: 5, type: 'expense', amount: 5, categoryId: null, date: '2026-10-05', accountId: 'a' },
+];
+
+test('summarize totals and sorts categories', () => {
+  const oct = L.visibleTransactions(txns, L.periodRange('monthly', 0, ref));
+  const s = L.summarize(oct, cats);
+  assert.equal(s.income, 1000);
+  assert.equal(s.expense, 35.3);
+  assert.equal(s.balance, 964.7);
+  assert.deepEqual(s.expenseByCategory.map((c) => [c.name, c.amount]), [['Food', 30.3], ['Uncategorized', 5]]);
+  assert.deepEqual(s.incomeByCategory.map((c) => c.name), ['Salary']);
+});
+
+test('visibleTransactions filters future and account', () => {
+  const r = L.periodRange('monthly', 0, ref);
+  assert.equal(L.visibleTransactions(txns, r, { hideFuture: true, today: '2026-10-14' }).length, 3);
+  assert.equal(L.visibleTransactions(txns, r, { accountId: 'b' }).length, 1);
+});
+
+test('carryOverBalance sums everything before the period', () => {
+  assert.equal(L.carryOverBalance(txns, L.periodRange('monthly', 0, ref)), -50);
+  assert.equal(L.carryOverBalance(txns, L.periodRange('monthly', 1, ref)), 914.7);
+  assert.equal(L.carryOverBalance(txns, L.periodRange('all')), 0);
+});
+
+test('budgetFactor scales monthly budgets', () => {
+  assert.equal(L.budgetFactor('yearly'), 12);
+  assert.equal(L.budgetFactor('monthly'), 1);
+  assert.equal(L.budgetFactor('all'), null);
+});
+
+test('formatMoney', () => {
+  assert.equal(L.formatMoney(188987.981), '$188,987.98');
+  assert.equal(L.formatMoney(-5, '£'), '-£5.00');
+  assert.equal(L.formatMoney(38616.88, '$', { sign: true }), '+$38,616.88');
+  assert.equal(L.formatMoney(0, '$', { sign: true }), '$0.00');
+});
+
+test('formatDateLong', () => {
+  assert.equal(L.formatDateLong('2026-12-31'), 'Thu, 31 Dec 2026');
+});
+
+test('sortTransactions', () => {
+  assert.deepEqual(L.sortTransactions(txns, 'date-desc').map((t) => t.id), [3, 5, 2, 1, 4]);
+  assert.deepEqual(L.sortTransactions(txns, 'amount-asc').map((t) => t.id), [5, 2, 3, 4, 1]);
+});
+
+test('cashFlow buckets', () => {
+  const year = L.cashFlow(txns, L.periodRange('yearly', 0, ref), 'yearly');
+  assert.equal(year.length, 12);
+  assert.deepEqual(year[9], { key: '2026-10', label: 'Oct', income: 1000, expense: 35.3 });
+  assert.equal(year[8].expense, 50);
+  const month = L.cashFlow(txns, L.periodRange('monthly', 0, ref), 'monthly');
+  assert.equal(month.length, 31);
+  assert.equal(month[19].expense, 20.2);
+  const week = L.cashFlow(txns, L.periodRange('weekly', 0, ref), 'weekly');
+  assert.deepEqual(week.map((b) => b.label), ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  assert.deepEqual(L.cashFlow(txns, L.periodRange('all'), 'all').map((b) => b.key), ['2026']);
+  assert.deepEqual(L.cashFlow([], L.periodRange('all'), 'all'), []);
+});
+
+test('toCSV escapes quotes, commas and formulas', () => {
+  const csv = L.toCSV([
+    { type: 'expense', amount: 3, categoryId: 'food', accountId: 'a', date: '2026-10-01', note: 'Lunch, "big"' },
+    { type: 'income', amount: 1, categoryId: 'x', accountId: null, date: '2026-10-02', note: '=SUM(A1)' },
+  ], cats, [{ id: 'a', name: 'Cash' }]);
+  const lines = csv.trim().split('\r\n');
+  assert.equal(lines[0], 'Date,Type,Category,Account,Amount,Note');
+  assert.equal(lines[1], '2026-10-01,Expense,Food,Cash,3.00,"Lunch, ""big"""');
+  assert.equal(lines[2], "2026-10-02,Income,Uncategorized,,1.00,'=SUM(A1)");
+});

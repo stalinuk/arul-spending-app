@@ -1,0 +1,13 @@
+{
+  "name": "Arul Spending",
+  "short_name": "Spending",
+  "description": "Track income and expenses by category, with budgets and reports.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1c1c1e",
+  "theme_color": "#1c1c1e",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

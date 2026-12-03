@@ -1,0 +1,189 @@
+// Pure, DOM-free helpers. Everything here is covered by tests/logic.test.js.
+
+export const PERIODS = ['weekly', 'monthly', 'quarterly', 'yearly', 'all'];
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+  'September', 'October', 'November', 'December'];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+const pad = (n) => String(n).padStart(2, '0');
+export const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export function toISO(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function parseISO(s) {
+  const [y, m, d] = String(s).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function uid() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+/**
+ * The date range for a period type, shifted by `offset` periods from the one containing `ref`.
+ * Dates are ISO strings (YYYY-MM-DD); "all" has open ends (null).
+ */
+export function periodRange(type, offset = 0, ref = new Date()) {
+  const y = ref.getFullYear();
+  const m = ref.getMonth();
+  let s;
+  let e;
+  let label;
+  switch (type) {
+    case 'weekly': {
+      const sinceMonday = (ref.getDay() + 6) % 7;
+      s = new Date(y, m, ref.getDate() - sinceMonday + offset * 7);
+      e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6);
+      label = `${s.getDate()} ${MONTHS[s.getMonth()]} – ${e.getDate()} ${MONTHS[e.getMonth()]} ${e.getFullYear()}`;
+      break;
+    }
+    case 'monthly':
+      s = new Date(y, m + offset, 1);
+      e = new Date(s.getFullYear(), s.getMonth() + 1, 0);
+      label = `${MONTHS_FULL[s.getMonth()]} ${s.getFullYear()}`;
+      break;
+    case 'quarterly':
+      s = new Date(y, (Math.floor(m / 3) + offset) * 3, 1);
+      e = new Date(s.getFullYear(), s.getMonth() + 3, 0);
+      label = `Q${Math.floor(s.getMonth() / 3) + 1} ${s.getFullYear()}`;
+      break;
+    case 'yearly':
+      s = new Date(y + offset, 0, 1);
+      e = new Date(y + offset, 11, 31);
+      label = String(y + offset);
+      break;
+    default:
+      return { start: null, end: null, label: 'All Time' };
+  }
+  return { start: toISO(s), end: toISO(e), label };
+}
+
+export function inRange(date, range) {
+  return (!range.start || date >= range.start) && (!range.end || date <= range.end);
+}
+
+export function visibleTransactions(txns, range, { hideFuture = false, today = toISO(new Date()), accountId = null } = {}) {
+  return txns.filter((t) => inRange(t.date, range)
+    && (!hideFuture || t.date <= today)
+    && (!accountId || t.accountId === accountId));
+}
+
+/** Totals plus per-category breakdowns, largest first. */
+export function summarize(txns, categories) {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  let income = 0;
+  let expense = 0;
+  const exp = new Map();
+  const inc = new Map();
+  for (const t of txns) {
+    const amt = Number(t.amount) || 0;
+    const map = t.type === 'income' ? inc : exp;
+    if (t.type === 'income') income += amt; else expense += amt;
+    map.set(t.categoryId ?? null, (map.get(t.categoryId ?? null) || 0) + amt);
+  }
+  const list = (map) => [...map].map(([id, amount]) => ({
+    id,
+    name: byId.get(id)?.name ?? 'Uncategorized',
+    icon: byId.get(id)?.icon ?? '🏷️',
+    amount: round2(amount),
+  })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+  return {
+    income: round2(income),
+    expense: round2(expense),
+    balance: round2(income - expense),
+    expenseByCategory: list(exp),
+    incomeByCategory: list(inc),
+  };
+}
+
+/** Net balance of everything before the range starts (for "Carry Over"). */
+export function carryOverBalance(txns, range, { hideFuture = false, today = toISO(new Date()) } = {}) {
+  if (!range.start) return 0;
+  let total = 0;
+  for (const t of txns) {
+    if (t.date >= range.start || (hideFuture && t.date > today)) continue;
+    total += t.type === 'income' ? Number(t.amount) || 0 : -(Number(t.amount) || 0);
+  }
+  return round2(total);
+}
+
+/** Budgets are stored per month; this scales them to the selected period. */
+export function budgetFactor(type) {
+  return { weekly: 12 / 52, monthly: 1, quarterly: 3, yearly: 12 }[type] ?? null;
+}
+
+export function formatMoney(n, symbol = '$', { sign = false } = {}) {
+  const v = round2(n);
+  const abs = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const prefix = v < 0 ? '-' : (sign && v > 0 ? '+' : '');
+  return `${prefix}${symbol}${abs}`;
+}
+
+export function formatDateLong(iso) {
+  const d = parseISO(iso);
+  return `${WEEKDAYS[d.getDay()]}, ${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+export function sortTransactions(txns, mode = 'date-desc') {
+  const byDate = (a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? 0) - (b.createdAt ?? 0);
+  const cmp = {
+    'date-desc': (a, b) => byDate(b, a),
+    'date-asc': byDate,
+    'amount-desc': (a, b) => b.amount - a.amount || byDate(b, a),
+    'amount-asc': (a, b) => a.amount - b.amount || byDate(b, a),
+  }[mode] ?? ((a, b) => byDate(b, a));
+  return [...txns].sort(cmp);
+}
+
+/** Income/expense per sub-period: days for a week or month, months for a quarter or year, years for all time. */
+export function cashFlow(txns, range, type) {
+  const buckets = [];
+  let keyOf;
+  if (type === 'all') {
+    if (!txns.length) return [];
+    const years = txns.map((t) => Number(t.date.slice(0, 4)));
+    for (let y = Math.min(...years); y <= Math.max(...years); y++) buckets.push({ key: String(y), label: String(y) });
+    keyOf = (t) => t.date.slice(0, 4);
+  } else if (type === 'yearly' || type === 'quarterly') {
+    const s = parseISO(range.start);
+    const e = parseISO(range.end);
+    for (let d = new Date(s); d <= e; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      buckets.push({ key: `${d.getFullYear()}-${pad(d.getMonth() + 1)}`, label: MONTHS[d.getMonth()] });
+    }
+    keyOf = (t) => t.date.slice(0, 7);
+  } else {
+    const s = parseISO(range.start);
+    const e = parseISO(range.end);
+    for (let d = new Date(s); d <= e; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      buckets.push({ key: toISO(d), label: type === 'weekly' ? WEEKDAYS[d.getDay()] : String(d.getDate()) });
+    }
+    keyOf = (t) => t.date;
+  }
+  const map = new Map(buckets.map((b) => [b.key, { ...b, income: 0, expense: 0 }]));
+  for (const t of txns) {
+    const b = map.get(keyOf(t));
+    if (b) b[t.type === 'income' ? 'income' : 'expense'] += Number(t.amount) || 0;
+  }
+  return [...map.values()].map((b) => ({ ...b, income: round2(b.income), expense: round2(b.expense) }));
+}
+
+function csvCell(v) {
+  let s = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // stop spreadsheets treating text as a formula
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function toCSV(txns, categories, accounts) {
+  const cat = new Map(categories.map((c) => [c.id, c.name]));
+  const acc = new Map(accounts.map((a) => [a.id, a.name]));
+  const rows = [['Date', 'Type', 'Category', 'Account', 'Amount', 'Note']];
+  for (const t of txns) {
+    rows.push([t.date, t.type === 'income' ? 'Income' : 'Expense', cat.get(t.categoryId) ?? 'Uncategorized',
+      acc.get(t.accountId) ?? '', round2(t.amount).toFixed(2), t.note ?? '']);
+  }
+  return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
