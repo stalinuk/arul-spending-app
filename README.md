@@ -19,6 +19,8 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
+- **GitHub Sync**: keeps the same data on all your devices through a secret Gist in your GitHub account,
+  encrypted with your password. Changes merge record by record, so edits on two devices are both kept.
 - **Backups**: download all data as JSON and restore it, export everything as CSV, load sample data, or erase everything.
 - **Offline**: a service worker loads the latest version when online and falls back to a cached copy when offline.
 
@@ -41,6 +43,10 @@ To use it on a phone, open the hosted URL and choose **Add to Home Screen**.
 | `index.html` | App shell: screen container, tab bar, dialog |
 | `css/styles.css` | All styles, with light and dark themes |
 | `js/app.js` | State, storage (localStorage), screens, dialogs and events |
+| `js/sync.js` | GitHub Gist sync: connect, pull, merge, push |
+| `js/merge.js` | Change stamping and record-level merging (pure) |
+| `js/crypto.js` | Key derivation and AES-GCM encryption (pure) |
+| `tests/sync.test.js` | Merge, encryption and two-device sync tests against a fake GitHub |
 | `js/auth.js` | Sign-in screen logic and the stored credential hash |
 | `js/logic.js` | Pure functions: periods, totals, carry over, cash flow, CSV, formatting |
 | `tests/logic.test.js` | Unit tests for `logic.js` (`node:test`) |
@@ -61,6 +67,32 @@ To change the credentials, generate a new salt and hash, then replace `salt` and
 ```sh
 U='new-user' P='new-password' node -e "const c=require('crypto');const s=c.randomBytes(16).toString('hex');console.log(s, c.pbkdf2Sync(process.env.U.trim().toLowerCase()+String.fromCharCode(10)+process.env.P,Buffer.from(s,'hex'),600000,32,'sha256').toString('hex'))"
 ```
+
+## GitHub Sync
+
+Each device keeps its own copy of the data in the browser. To see the same data everywhere, turn on
+**Settings → GitHub Sync** on each device:
+
+1. [Create a classic GitHub token](https://github.com/settings/tokens/new?scopes=gist&description=Arul%20Spending%20sync)
+   with only the **gist** scope.
+2. In the app, paste the token with your app username and password, then tap **Connect**.
+
+How it works:
+
+- **Storage**: the data lives in one file in a secret Gist named "Arul Spending sync data (encrypted)".
+- **Encryption**: before upload it is encrypted with AES-GCM, using a key derived from your username and password
+  (PBKDF2-SHA256, 600,000 rounds), so GitHub only stores ciphertext. The password is never stored or uploaded.
+- **On each device**: the token and encryption key are saved in that browser only, and are not included in backups.
+  Signing out or tapping **Disconnect** removes them.
+- **When it syncs**: on opening the app, a moment after each change, when you return to the app, every 5 minutes while open,
+  and with **Sync now**.
+- **Merging**: each record carries a change time, and deletions are remembered for 180 days. When two devices change
+  different things, both changes are kept. When they change the same record, the newer change wins.
+- **Joining**: when a device joins and already has its own transactions, you choose whether to merge them in or replace them
+  with the synced data. Lists with the same name are combined.
+
+If you change the app password, data in the Gist can no longer be unlocked. To start again, disconnect sync on every device,
+delete the Gist on GitHub, and reconnect.
 
 ## Data
 

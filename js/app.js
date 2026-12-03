@@ -1,5 +1,7 @@
 import * as L from './logic.js';
-import { requireLogin, logout } from './auth.js';
+import { requireLogin, logout, verifyCredentials } from './auth.js';
+import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.js';
+import * as Sync from './sync.js';
 
 const STORE_KEY = 'arul-spending:v1';
 const COLORS = ['#5b5bf0', '#e0474c', '#3ccf4e', '#e8711c', '#e6d81a', '#3f8f45', '#c31ac9',
@@ -73,6 +75,8 @@ function normalize(s) {
     accounts: Array.isArray(s?.accounts) ? s.accounts : d.accounts,
     ...Object.fromEntries(LIST_KEYS.map((k) => [k, Array.isArray(s?.[k]) ? s[k] : d[k]])),
     transactions: Array.isArray(s?.transactions) ? s.transactions : [],
+    meta: { settingsAt: 0, order: {}, ...(s?.meta || {}) },
+    deleted: { ...(s?.deleted || {}) },
   };
 }
 
@@ -86,13 +90,30 @@ function loadState() {
 }
 
 let state = loadState();
+let baseline = structuredClone(state); // last saved copy, used to work out what changed
 
-function save() {
+function persist() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
   } catch {
     toast('Could not save: storage is full or blocked');
   }
+  baseline = structuredClone(state);
+}
+
+/** Save a change made on this device: stamp what changed (for sync), store it, then sync. */
+function save() {
+  stampChanges(baseline, state);
+  persist();
+  Sync.schedule();
+}
+
+/** Bring in merged data from sync, keeping any change made here while the sync was running. */
+function applySynced(incoming) {
+  state = normalize(mergeStates(state, normalize(incoming)));
+  persist();
+  render();
+  if (canonical(state) !== canonical(incoming)) Sync.schedule();
 }
 
 const ui = {
@@ -380,11 +401,17 @@ function renderSettings() {
       <button class="set-row" data-act="sample"><span>Load sample data</span><span class="val">›</span></button>
       <button class="set-row danger" data-act="erase"><span>Erase all data</span><span class="val">›</span></button>
     </div>
+    <h2>Sync</h2>
+    <div class="group">
+      <button class="set-row" data-act="sync"><span>GitHub Sync<small>Keep your data the same on all your devices</small></span><span class="val">${esc(syncLabel())} ›</span></button>
+    </div>
     <h2>Security</h2>
     <div class="group">
       <button class="set-row" data-act="logout"><span>Sign out</span><span class="val">›</span></button>
     </div>
-    <p class="footnote">Your data is stored only on this device, in this browser. Download a backup regularly to keep it safe or move it to another device.</p>
+    <p class="footnote">${Sync.isEnabled()
+    ? 'Your data is stored on this device and synced, encrypted with your password, to a secret Gist in your GitHub account.'
+    : 'Your data is stored only on this device, in this browser. Turn on GitHub Sync to see it on your other devices, and download a backup now and then.'}</p>
   </div>`;
 }
 
@@ -628,8 +655,9 @@ function openTxForm(tx, type = 'expense') {
         note: String(fd.get('note') || '').trim(),
       };
       for (const k of LIST_KEYS) rec[LISTS[k].field] = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
-      if (tx) Object.assign(tx, rec);
-      else state.transactions.push({ id: L.uid(), createdAt: Date.now(), ...rec });
+      const live = tx && state.transactions.find((x) => x.id === tx.id);
+      if (live) Object.assign(live, rec);
+      else state.transactions.push({ id: tx?.id ?? L.uid(), createdAt: tx?.createdAt ?? Date.now(), ...rec });
       save(); closeSheet(); render();
       toast(tx ? 'Transaction updated' : `${rec.type === 'income' ? 'Income' : 'Expense'} of ${money(amount)} added`);
     },
@@ -663,10 +691,11 @@ function openItemForm(key, it) {
       const fd = new FormData(form);
       const name = String(fd.get('name')).trim();
       if (!name) return toast('Enter a name');
-      if (state[key].some((x) => x !== it && x.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” already exists`);
+      if (state[key].some((x) => x.id !== it?.id && x.name.toLowerCase() === name.toLowerCase())) return toast(`“${name}” already exists`);
       const rec = { name, icon: String(fd.get('icon') || cfg.icon) };
-      if (it) Object.assign(it, rec);
-      else state[key].push({ id: L.uid(), ...rec });
+      const live = it && itemById(key, it.id);
+      if (live) Object.assign(live, rec);
+      else state[key].push({ id: it?.id ?? L.uid(), ...rec });
       save(); closeSheet(); render();
     },
   });
@@ -708,7 +737,9 @@ function openCatForm(cat) {
       const name = String(fd.get('name')).trim();
       if (!name) return toast('Enter a name');
       const rec = { name, icon: String(fd.get('icon') || '🏷️'), budget: L.round2(parseFloat(fd.get('budget')) || 0) };
-      if (cat) Object.assign(cat, rec);
+      const live = cat && catById(cat.id);
+      if (live) Object.assign(live, rec);
+      else if (cat) state.categories.push({ ...cat, ...rec });
       else state.categories.push({ id: L.uid(), type, ...rec });
       save(); closeSheet(); render();
     },
@@ -768,6 +799,139 @@ function openAccounts() {
   });
 }
 
+// ---------- Sync ----------
+
+function ago(ts) {
+  const s = Math.round((Date.now() - ts) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function syncLabel() {
+  const c = Sync.getConfig();
+  if (!c?.token) return 'Off';
+  if (Sync.status.value === 'syncing') return 'Syncing…';
+  if (c.error) return 'Error';
+  return c.lastSync ? `On · ${ago(c.lastSync)}` : 'On';
+}
+
+function syncDetail() {
+  const c = Sync.getConfig();
+  if (!c?.token) return '';
+  if (Sync.status.value === 'syncing') return 'Syncing…';
+  if (c.error) return `Last attempt failed: ${c.error}`;
+  return c.lastSync ? `Last synced ${ago(c.lastSync)}.` : 'Not synced yet.';
+}
+
+let lastSyncError = '';
+function onSyncStatus(value, error) {
+  if (value === 'error' && error?.message !== lastSyncError) toast(`Sync: ${error.message}`);
+  lastSyncError = value === 'error' ? error?.message : '';
+  const detail = $('#sync-detail');
+  if (detail) detail.textContent = syncDetail();
+  if (ui.tab === 'settings') render();
+}
+
+function openSync() {
+  if (Sync.isEnabled()) {
+    const c = Sync.getConfig();
+    openSheet(`<div class="form">
+      <h2>GitHub Sync</h2>
+      <p class="sheet-text">Sync is on for this device. Your data is encrypted with your password before it is saved
+        to a secret Gist in your GitHub account.</p>
+      <p class="sheet-text" id="sync-detail" role="status">${esc(syncDetail())}</p>
+      ${c.gistId ? `<p class="sheet-text"><a href="https://gist.github.com/${esc(c.gistId)}" target="_blank" rel="noopener">View the encrypted Gist on GitHub</a></p>` : ''}
+      <div class="actions">
+        <button type="button" class="btn danger" data-sact="disconnect">Disconnect</button>
+        <button type="button" class="btn" data-sact="cancel">Close</button>
+        <button type="button" class="btn primary" data-sact="now">Sync now</button>
+      </div></div>`, {
+      cancel: closeSheet,
+      now: () => Sync.syncNow().then(() => toast('Synced')).catch(() => {}),
+      disconnect: () => {
+        if (!confirm('Turn off sync on this device? Your data stays here and in the Gist; other devices keep syncing.')) return;
+        Sync.disconnect(); closeSheet(); render(); toast('Sync turned off on this device');
+      },
+    });
+    return;
+  }
+  openSheet(`<form class="form" id="sync-form" autocomplete="off">
+    <h2>Sync with GitHub</h2>
+    <p class="sheet-text">See the same data on your laptop and phone. It is saved, encrypted with your password,
+      to a secret Gist in your GitHub account. Set this up once on each device.</p>
+    <ol class="steps">
+      <li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Arul%20Spending%20sync" target="_blank" rel="noopener">Create a GitHub token</a>
+        (classic). Tick only <b>gist</b>, choose an expiry, click <b>Generate token</b> and copy it.</li>
+      <li>Paste it below with your app username and password. Use the same token on each device, or make one per device.</li>
+    </ol>
+    <label class="field"><span>GitHub token</span><input name="token" type="password" required autocomplete="off" spellcheck="false" placeholder="ghp_…"></label>
+    <label class="field"><span>App username</span><input name="username" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+    <label class="field"><span>App password</span><input name="password" type="password" required autocomplete="current-password"></label>
+    <p class="login-error" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="submit" class="btn primary">Connect</button>
+    </div>
+  </form>`, {
+    cancel: closeSheet,
+    submit: async (form) => {
+      const err = form.querySelector('.login-error');
+      const btn = form.querySelector('[type=submit]');
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Connecting…';
+      try {
+        const fd = new FormData(form);
+        const result = await Sync.connect({
+          token: fd.get('token'), username: String(fd.get('username')), password: String(fd.get('password')), verify: verifyCredentials,
+        });
+        closeSheet();
+        if (result.remote && state.transactions.length) chooseSyncStart(result);
+        else startSync(result, result.remote ? 'replace' : 'upload');
+      } catch (e) {
+        err.textContent = e.message || 'Could not connect.';
+        btn.disabled = false;
+        btn.textContent = 'Connect';
+      }
+    },
+  });
+}
+
+function chooseSyncStart(result) {
+  const n = result.remote.transactions?.length ?? 0;
+  openSheet(`<div class="form">
+    <h2>Synced data found</h2>
+    <p class="sheet-text">Your GitHub already has synced data with ${n} transaction${n === 1 ? '' : 's'}, and this device has
+      ${state.transactions.length}. What should happen to this device's data?</p>
+    <div class="choices">
+      <button class="choice" data-sact="merge"><span><b>Merge both</b><br><small>Keep everything from both. Lists with the same name are combined.</small></span></button>
+      <button class="choice" data-sact="replace"><span><b>Use the synced data</b><br><small>Replace what is on this device with the synced data.</small></span></button>
+    </div>
+    <div class="actions"><button class="btn" data-sact="cancel">Cancel</button></div></div>`, {
+    cancel: closeSheet,
+    merge: () => { closeSheet(); startSync(result, 'merge'); },
+    replace: () => {
+      if (!confirm('Replace the data on this device with the synced data?')) return;
+      closeSheet(); startSync(result, 'replace');
+    },
+  });
+}
+
+function startSync(result, mode) {
+  Sync.finishConnect(result);
+  if (mode === 'replace') {
+    state = normalize(result.remote);
+    persist();
+  } else if (mode === 'merge') {
+    state = normalize(mergeStates(normalize(remapDuplicates(state, result.remote)), result.remote));
+    persist();
+  }
+  render();
+  Sync.syncNow().then(() => toast('Sync is on')).catch(() => {});
+}
+
 function openHelp() {
   openSheet(`<div class="form help"><h2>How it works</h2>
     <ul>
@@ -777,7 +941,7 @@ function openHelp() {
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts by category and cash flow over time.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
-      <li>Everything is stored on this device. Use <b>Settings → Download backup</b> to keep a copy.</li>
+      <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
     </ul>
     <div class="actions"><button class="btn primary" data-sact="cancel">Got it</button></div></div>`, { cancel: closeSheet });
 }
@@ -800,7 +964,7 @@ $('#import-file').addEventListener('change', async (e) => {
   try {
     const data = JSON.parse(await file.text());
     if (!Array.isArray(data?.transactions) || !Array.isArray(data?.categories)) throw new Error('not a backup');
-    if (!confirm(`Replace all current data with this backup (${data.transactions.length} transactions)?`)) return;
+    if (!confirm(`Replace all current data with this backup (${data.transactions.length} transactions)?${Sync.isEnabled() ? ' Your other synced devices will get this data too.' : ''}`)) return;
     state = normalize(data);
     save(); render(); toast('Backup restored');
   } catch {
@@ -914,7 +1078,12 @@ const actions = {
     save(); render(); toast('Sorted A–Z');
   },
   accounts: openAccounts,
-  logout: () => { if (confirm('Sign out of this device?')) logout(); },
+  logout: () => {
+    if (!confirm(`Sign out of this device?${Sync.isEnabled() ? ' Sync will be turned off here too.' : ''}`)) return;
+    Sync.disconnect();
+    logout();
+  },
+  sync: openSync,
   'pick-theme': () => openChoices('Dark Mode', Object.entries(THEME_LABELS).map(([value, label]) => ({ value, label })),
     state.settings.theme, (v) => { state.settings.theme = v; save(); render(); }),
   'pick-font': () => openChoices('Summary Font', Object.entries(FONT_LABELS).map(([value, label]) => ({ value, label })),
@@ -940,7 +1109,7 @@ const actions = {
     loadSample();
   },
   erase: () => {
-    if (!confirm('Erase all transactions, categories and settings? This cannot be undone unless you have a backup.')) return;
+    if (!confirm(`Erase all transactions, categories and settings?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
     state = defaultState(); ui.offset = 0; ui.accountId = ''; ui.categoryId = null;
     save(); render(); toast('All data erased');
   },
@@ -1005,4 +1174,8 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-requireLogin().then(render);
+requireLogin().then(() => {
+  render();
+  Sync.init({ getState: () => state, applyRemote: applySynced, onStatus: onSyncStatus });
+  Sync.schedule(0);
+});

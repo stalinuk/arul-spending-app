@@ -28,6 +28,10 @@ export function sameHex(a, b) {
   return diff === 0;
 }
 
+export async function verifyCredentials(username, password) {
+  return sameHex(await deriveKey(username, password), AUTH.hash);
+}
+
 function storedSession() {
   try {
     return localStorage.getItem(KEY) || sessionStorage.getItem(KEY);

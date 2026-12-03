@@ -455,6 +455,12 @@ button:disabled { opacity: .35; cursor: default; }
 .acc-list li > span { flex: 1; }
 .acc-list .empty { color: var(--muted); }
 
+.sheet-text { margin: 0 0 12px; line-height: 1.45; color: var(--text); }
+.sheet-text a, .steps a { color: var(--accent); }
+.steps { margin: 0 0 8px; padding-left: 20px; line-height: 1.45; }
+.steps li { margin-bottom: 6px; }
+.choice small { color: var(--muted); }
+
 .help ul { padding-left: 20px; line-height: 1.5; }
 .help li { margin-bottom: 8px; }
 
