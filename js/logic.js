@@ -234,11 +234,12 @@ export function summarize(txns, categories) {
     name: byId.get(id)?.name ?? 'Uncategorized',
     icon: byId.get(id)?.icon ?? '🏷️',
     amount: round2(amount),
-  })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+  })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || a.name.localeCompare(b.name));
   return {
     income: round2(income),
     expense: round2(expense),
-    balance: round2(income - expense),
+    // Sizes, so expenses saved as negative numbers (as some bank files do) still take away from income.
+    balance: round2(Math.abs(income) - Math.abs(expense)),
     expenseByCategory: list(exp),
     incomeByCategory: list(inc),
   };
@@ -257,7 +258,7 @@ export function groupTotals(txns, field, items, emptyName = 'Not set') {
     name: id ? byId.get(id).name : emptyName,
     icon: id ? byId.get(id).icon : '❔',
     amount: round2(amount),
-  })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
+  })).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || a.name.localeCompare(b.name));
 }
 
 /** Net balance of everything before the range starts (for "Carry Over"). */

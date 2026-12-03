@@ -207,3 +207,12 @@ test('bulkDeleteTargets: all or after a date, never transactions marked keep', (
   assert.deepEqual(L.bulkDeleteTargets(txns, { after: '2026-11-29' }).map((t) => t.id), ['c', 'e']);
   assert.deepEqual(L.bulkDeleteTargets(txns, { after: '2027-06-01' }), []);
 });
+
+test('summarize: biggest amounts first and balance from sizes, even with negative amounts', () => {
+  const t = (type, amount, categoryId) => ({ type, amount, categoryId, date: '2026-12-01' });
+  const s = L.summarize([t('expense', -20, 'a'), t('expense', -500, 'b'), t('expense', -80, 'c'), t('income', 600, 'd')],
+    [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }, { id: 'd', name: 'D' }]);
+  assert.deepEqual(s.expenseByCategory.map((c) => c.amount), [-500, -80, -20]);
+  assert.equal(s.balance, 0);
+  assert.equal(L.summarize([t('expense', 100, 'a'), t('income', 100, 'd')], []).balance, 0);
+});

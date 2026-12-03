@@ -191,10 +191,10 @@ const arrows = () => (state.settings.period === 'all' ? '<div class="arrows"></d
 function renderSpending() {
   const s = state.settings;
   const sum = L.summarize(periodTxns(), state.categories);
-  const total = sum.income + sum.expense;
-  const incomePct = total ? (sum.income / total) * 100 : 50;
+  const total = Math.abs(sum.income) + Math.abs(sum.expense);
+  const incomePct = total ? (Math.abs(sum.income) / total) * 100 : 50;
   const carry = s.carryOver ? L.carryOverBalance(state.transactions, range(), { hideFuture: s.hideFuture }) : 0;
-  const balance = L.round2(sum.balance + carry);
+  const withCarry = L.round2(sum.balance + carry);
   const factor = L.budgetFactor(s.period);
   const withBudget = s.budgetMode && factor != null;
 
@@ -238,7 +238,8 @@ function renderSpending() {
     ${!total ? '<div class="board-note">Nothing recorded in this period yet.</div>' : ''}
     ${s.carryOver && range().start ? `<div class="board-row"><span>Carried over</span><span>${money(carry, { sign: true })}</span></div>` : ''}
     <hr class="dashed">
-    <div class="board-row big"><span>Balance</span><span class="chalk-blue">${money(balance, { sign: true })}</span></div>
+    <div class="board-row big"><span>Balance</span><span class="chalk-blue">${money(sum.balance, { sign: true })}</span></div>
+    ${s.carryOver && range().start ? `<div class="board-row"><span>With carried over</span><span>${money(withCarry, { sign: true })}</span></div>` : ''}
     <div class="board-actions">
       <button class="chalk-btn" data-act="add-tx" data-type="expense">+ Expense</button>
       <button class="chalk-btn" data-act="add-tx" data-type="income">+ Income</button>
