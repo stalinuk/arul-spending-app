@@ -17,7 +17,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
 - **Backups**: download all data as JSON and restore it, export everything as CSV, load sample data, or erase everything.
-- **Offline**: a service worker caches the app so it works without a connection once loaded.
+- **Offline**: a service worker loads the latest version when online and falls back to a cached copy when offline.
 
 ## Run it
 
