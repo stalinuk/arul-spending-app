@@ -196,7 +196,7 @@ export function suggestDraft(upload, state) {
     .sort((a, b) => letters(b.name).length - letters(a.name).length)[0];
   const known = knownMerchant(upload.description);
   const knownShop = known && (state.shops ?? []).find((s) => letters(s.name) === letters(known));
-  const cat = upload.bankCategory && state.categories.find((c) => c.type === upload.type && norm(c.name) === norm(upload.bankCategory));
+  const cat = upload.bankCategory && state.categories.find((c) => norm(c.name) === norm(upload.bankCategory));
   const categoryId = prev?.categoryId ?? cat?.id ?? '';
   const lastMain = categoryId && sortTransactions(state.transactions.filter((t) => t.categoryId === categoryId && t.mainCategoryId))[0];
   const expense = upload.type === 'expense';

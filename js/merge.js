@@ -95,7 +95,7 @@ const FIELDS = {
 export function remapDuplicates(local, remote) {
   const out = structuredClone(local);
   for (const [coll, field] of Object.entries(FIELDS)) {
-    const keyOf = (x) => `${coll === 'categories' ? `${x.type}|` : ''}${String(x.name).trim().toLowerCase()}`;
+    const keyOf = (x) => String(x.name).trim().toLowerCase();
     const remoteIds = new Set((remote[coll] ?? []).map((x) => x.id));
     const remoteByKey = new Map((remote[coll] ?? []).map((x) => [keyOf(x), x.id]));
     const map = new Map();

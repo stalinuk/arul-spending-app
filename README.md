@@ -11,7 +11,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   and use the arrows or swipe left/right to move between periods.
 - **Transactions**: add, edit and delete income and expenses with amount, category, date, note and comments.
   Sort by date or amount, filter by main category and category, and export the current view to CSV.
-- **Categories**: separate expense and income lists with emoji icons. Add, rename, reorder, sort A–Z and delete.
+- **Categories**: one list with emoji icons, shared by expenses and income. Add, rename, reorder, sort A–Z and delete.
 - **Main Category, Shop and Pay Method**: extra dropdowns on expenses. Each list has its own page on the Categories tab
   to add, rename, reorder, sort and delete values. Choosing a category suggests the main category last used with it.
   Reports can group expenses by any of them, and CSV exports include them.
@@ -23,7 +23,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   each with a table. Reports have their own Week / Month / Quarter / Year / All switch (remembered, separate from the
   Spending screen). The yearly cash-flow table lists every month with income, expense and net, plus totals and a monthly average.
   Open them with 📊, or turn your phone sideways on the summary.
-- **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
+- **Settings**: budget mode (monthly spending budgets per category, scaled to the period), carry over of previous balance,
   hide future transactions, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
 - **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (PDF, CSV, Excel, OFX or QFX). PDFs are read on your device with pdf.js; password-protected PDFs ask for the password, which is not saved. Scanned (picture) PDFs cannot be read. Lines uploaded before (moved or deleted) are found when the same statement is uploaded again: choose **Ignore** to skip them or **Upload again** to add them back. When moving a line, **−** / **+** beside the date change its year by one.
   Its transactions go to the **Uploaded** screen only. **Delete** removes one; **Move** opens it in the transaction form,

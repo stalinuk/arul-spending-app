@@ -128,3 +128,15 @@ test('addMonths keeps the day, or the last day of a shorter month', () => {
   assert.equal(L.addMonths('2026-03-31', -1), '2026-02-28');
   assert.equal(L.addMonths('2026-05-31', 13), '2027-06-30');
 });
+
+test('mergeSameNameCategories folds an expense and an income category with the same name', () => {
+  const s = {
+    categories: [{ id: 'e', type: 'expense', name: 'Interest' }, { id: 'f', type: 'expense', name: 'Fuel' }, { id: 'i', type: 'income', name: ' interest ', budget: 50 }],
+    transactions: [{ id: 't1', categoryId: 'i' }, { id: 't2', categoryId: 'f' }],
+  };
+  assert.equal(L.mergeSameNameCategories(s), true);
+  assert.deepEqual(s.categories.map((c) => c.id), ['e', 'f']);
+  assert.equal(s.categories[0].budget, 50);
+  assert.deepEqual(s.transactions.map((t) => t.categoryId), ['e', 'f']);
+  assert.equal(L.mergeSameNameCategories(s), false);
+});

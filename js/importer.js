@@ -131,8 +131,7 @@ export function planImport(rows, state, options = {}) {
   const get = (row, key) => (head.map[key] == null ? '' : row[head.map[key]] ?? '');
   const text = (v) => String(v ?? '').trim();
 
-  const catKey = (type, name) => `${type}|${norm(name)}`;
-  const cats = new Map(state.categories.map((c) => [catKey(c.type, c.name), c.id]));
+  const cats = new Map(state.categories.map((c) => [norm(c.name), c.id]));
   const lists = Object.fromEntries(LIST_FIELDS.map((f) => f.list)
     .map((l) => [l, new Map((state[l] ?? []).map((x) => [norm(x.name), x.id]))]));
   const newItems = { categories: new Map(), ...Object.fromEntries(LIST_FIELDS.map((f) => [f.list, new Map()])) };
@@ -168,7 +167,7 @@ export function planImport(rows, state, options = {}) {
     const note = text(get(row, 'note'));
     const comments = text(get(row, 'comments'));
     const refs = {
-      categoryId: ref(cats, catKey(type, category), category, 'categories', { type }),
+      categoryId: ref(cats, norm(category), category, 'categories'),
     };
     for (const f of LIST_FIELDS) {
       const name = type === 'expense' ? text(get(row, f.col)) : '';
@@ -205,10 +204,10 @@ export function applyImport(state, plan, uid) {
   const resolve = (coll, r) => {
     if (!r) return null;
     if (r.id) return r.id;
-    const key = `${coll}|${r.type ?? ''}|${norm(r.name)}`;
+    const key = `${coll}|${norm(r.name)}`;
     if (created.has(key)) return created.get(key);
     const id = uid();
-    if (coll === 'categories') state.categories.push({ id, type: r.type, name: r.name, icon: '🏷️', budget: 0 });
+    if (coll === 'categories') state.categories.push({ id, name: r.name, icon: '🏷️', budget: 0 });
     else state[coll].push({ id, name: r.name, icon: LIST_FIELDS.find((f) => f.list === coll)?.icon ?? '🏷️' });
     created.set(key, id);
     return id;
@@ -237,13 +236,10 @@ const WIDTHS = [12, 10, 12, 22, 18, 18, 16, 34, 44];
 
 /** Sheets for buildXlsx: Transactions (with dropdowns), Lists and, for the sample, Instructions. */
 export function workbookSheets(state, txns, { sample = false, today = new Date() } = {}) {
-  const expense = state.categories.filter((c) => c.type === 'expense');
-  const income = state.categories.filter((c) => c.type === 'income');
-  const allCats = [...expense, ...income];
+  const allCats = state.categories;
   const names = (list) => (list ?? []).map((x) => x.name);
   const listCols = [
     ['Category', allCats.map((c) => c.name)],
-    ['Category Type', allCats.map((c) => (c.type === 'income' ? 'Income' : 'Expense'))],
     ['Main Category', names(state.mainCategories)],
     ['Shop', names(state.shops)],
     ['Pay Method', names(state.payMethods)],
@@ -267,10 +263,10 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
     };
     const pick = (list, name) => (list ?? []).find((x) => norm(x.name) === norm(name))?.name ?? list?.[0]?.name ?? '';
     dataRows = [
-      [{ date: day(-2) }, 'Expense', { amount: 42.5 }, pick(expense, 'Groceries'), pick(state.mainCategories, 'Food'),
+      [{ date: day(-2) }, 'Expense', { amount: 42.5 }, pick(allCats, 'Groceries'), pick(state.mainCategories, 'Food'),
         pick(state.shops, 'Supermarket'), pick(state.payMethods, 'Debit Card'), 'Weekly shop', 'Bought extra for the weekend party'],
-      [{ date: day(-1) }, 'Income', { amount: 3600 }, pick(income, 'Salary'), '', '', '', 'Monthly salary'],
-      [{ date: day(0) }, 'Expense', { amount: 38.2 }, pick(expense, 'Fuel'), pick(state.mainCategories, 'Transport'),
+      [{ date: day(-1) }, 'Income', { amount: 3600 }, pick(allCats, 'Salary'), '', '', '', 'Monthly salary'],
+      [{ date: day(0) }, 'Expense', { amount: 38.2 }, pick(allCats, 'Fuel'), pick(state.mainCategories, 'Transport'),
         pick(state.shops, 'Petrol Station'), pick(state.payMethods, 'Credit Card'), ''],
     ];
   } else {
@@ -283,14 +279,14 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
   const validations = [
     { sqref: `B2:B${last}`, values: ['Expense', 'Income'], error: 'Type should be Expense or Income.' },
     { sqref: `D2:D${last}`, range: listRange(0), error: newValue },
-    { sqref: `E2:E${last}`, range: listRange(2), error: newValue },
-    { sqref: `F2:F${last}`, range: listRange(3), error: newValue },
-    { sqref: `G2:G${last}`, range: listRange(4), error: newValue },
+    { sqref: `E2:E${last}`, range: listRange(1), error: newValue },
+    { sqref: `F2:F${last}`, range: listRange(2), error: newValue },
+    { sqref: `G2:G${last}`, range: listRange(3), error: newValue },
   ].filter((v) => v.values || v.range);
 
   const sheets = [
     { name: 'Transactions', freeze: true, widths: WIDTHS, rows: [COLUMNS.map((h) => ({ header: h })), ...dataRows], validations },
-    { name: 'Lists', freeze: true, widths: [22, 14, 18, 18, 16], rows: listRows },
+    { name: 'Lists', freeze: true, widths: [22, 18, 18, 16], rows: listRows },
   ];
   if (sample) {
     const lines = [

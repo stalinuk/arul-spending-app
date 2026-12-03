@@ -48,19 +48,18 @@ const DEFAULT_SETTINGS = {
 };
 
 function defaultState() {
-  const cat = (type, name, icon) => ({ id: L.uid() + name.length, type, name, icon, budget: 0 });
+  const cat = (name, icon) => ({ id: L.uid() + name.length, name, icon, budget: 0 });
   const item = ([name, icon], i) => ({ id: `${L.uid()}i${i}`, name, icon });
   return {
     version: 1,
     settings: { ...DEFAULT_SETTINGS },
     categories: [
-      cat('expense', 'Shopping', '🛒'), cat('expense', 'Groceries', '🧺'), cat('expense', 'Fuel', '⛽'),
-      cat('expense', 'Eating Out', '🍽️'), cat('expense', 'Mortgage', '🏠'), cat('expense', 'Electricity', '⚡'),
-      cat('expense', 'Gas', '🔥'), cat('expense', 'Internet & Mobile', '📱'), cat('expense', 'Insurance', '🛡️'),
-      cat('expense', 'Car Service', '🔧'), cat('expense', 'School', '🎓'), cat('expense', 'Credit Card', '💳'),
-      cat('expense', 'Subscriptions', '🧾'), cat('expense', 'Investments', '📈'), cat('expense', 'General', '🏷️'),
-      cat('income', 'Salary', '💼'), cat('income', 'Bonus', '🎁'), cat('income', 'Interest', '🏦'),
-      cat('income', 'Other Income', '💰'),
+      // One list, used by both expenses and income.
+      cat('Shopping', '🛒'), cat('Groceries', '🧺'), cat('Fuel', '⛽'), cat('Eating Out', '🍽️'), cat('Mortgage', '🏠'),
+      cat('Electricity', '⚡'), cat('Gas', '🔥'), cat('Internet & Mobile', '📱'), cat('Insurance', '🛡️'),
+      cat('Car Service', '🔧'), cat('School', '🎓'), cat('Credit Card', '💳'), cat('Subscriptions', '🧾'),
+      cat('Investments', '📈'), cat('General', '🏷️'), cat('Salary', '💼'), cat('Bonus', '🎁'), cat('Interest', '🏦'),
+      cat('Other Income', '💰'),
     ],
     accounts: [], // no longer used; kept so older data and synced copies still load
     mainCategories: [['Housing', '🏠'], ['Utilities', '💡'], ['Transport', '🚗'], ['Food', '🍽️'], ['Education', '🎓'],
@@ -120,6 +119,7 @@ function save() {
 function applySynced(incoming) {
   state = normalize(mergeStates(state, normalize(incoming)));
   persist();
+  if (L.mergeSameNameCategories(state)) save();
   render();
   if (canonical(state) !== canonical(incoming)) Sync.schedule();
 }
@@ -127,7 +127,6 @@ function applySynced(incoming) {
 const ui = {
   tab: 'spending',
   offset: 0,
-  catType: 'expense',
   sort: 'date-desc',
   mainCategoryId: null, // Transactions filter: null = all, '' = not set
   categoryId: null, // Transactions filter: null = all, '' = uncategorized
@@ -198,10 +197,10 @@ function renderSpending() {
   if (withBudget) {
     const listed = new Set(expense.map((c) => c.id));
     const extra = state.categories
-      .filter((c) => c.type === 'expense' && c.budget > 0 && !listed.has(c.id))
+      .filter((c) => c.budget > 0 && !listed.has(c.id))
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon, amount: 0 }));
     expense = [...expense, ...extra];
-    const totalBudget = state.categories.filter((c) => c.type === 'expense')
+    const totalBudget = state.categories
       .reduce((n, c) => n + (Number(c.budget) || 0) * factor, 0);
     if (totalBudget > 0) {
       const left = totalBudget - sum.expense;
@@ -265,9 +264,7 @@ function filteredTxns() {
 
 function filterSelects() {
   const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`;
-  const cats = (type) => state.categories.filter((c) => c.type === type)
-    .map((c) => opt(c.id, `${c.icon} ${c.name}`, c.id === ui.categoryId)).join('');
-  const expenseOnly = ui.mainCategoryId !== null; // main categories are only used for expenses
+  const cats = state.categories.map((c) => opt(c.id, `${c.icon} ${c.name}`, c.id === ui.categoryId)).join('');
   return `<div class="filter-row">
     <select class="filter-select" data-change="main-filter" aria-label="Filter by main category">
       ${opt('*', 'All main categories', ui.mainCategoryId === null)}
@@ -276,8 +273,7 @@ function filterSelects() {
     </select>
     <select class="filter-select" data-change="cat-filter" aria-label="Filter by category">
       ${opt('*', 'All categories', ui.categoryId === null)}
-      <optgroup label="Expense">${cats('expense')}</optgroup>
-      ${expenseOnly ? '' : `<optgroup label="Income">${cats('income')}</optgroup>`}
+      ${cats}
       ${opt('', 'Uncategorized', ui.categoryId === '')}
     </select>
   </div>`;
@@ -367,8 +363,8 @@ function renderList(key) {
 
 function renderCategories() {
   if (ui.listView !== 'categories') return renderList(ui.listView);
-  const cats = state.categories.filter((c) => c.type === ui.catType);
-  const budgets = state.settings.budgetMode && ui.catType === 'expense';
+  const cats = state.categories;
+  const budgets = state.settings.budgetMode;
   const items = cats.map((c, i) => (ui.editCats ? `
     <li class="row edit-row">
       <span class="row-icon" aria-hidden="true">${esc(c.icon)}</span>
@@ -394,12 +390,7 @@ function renderCategories() {
     </span>
   </header>
   ${listTabs()}
-  <div class="subbar center">
-    <div class="seg" role="tablist">
-      <button role="tab" class="${ui.catType === 'expense' ? 'on' : ''}" aria-selected="${ui.catType === 'expense'}" data-act="cat-type" data-v="expense">Expense</button>
-      <button role="tab" class="${ui.catType === 'income' ? 'on' : ''}" aria-selected="${ui.catType === 'income'}" data-act="cat-type" data-v="income">Income</button>
-    </div>
-  </div>
+  <p class="list-note">Categories are shared by expenses and income.</p>
   <ul class="list">${items || '<li class="empty">No categories yet. Tap + to add one.</li>'}</ul>`;
 }
 
@@ -416,7 +407,7 @@ function renderSettings() {
     <h2>Spending</h2>
     <div class="group">
       ${opt('Time Period', PERIOD_LABELS[s.period], 'pick-period')}
-      ${sw('Budget Mode', 'budgetMode', 'Set monthly budgets on expense categories')}
+      ${sw('Budget Mode', 'budgetMode', 'Set monthly spending budgets on categories')}
       ${sw('Carry Over', 'carryOver', 'Add the previous periods’ balance')}
       ${sw('Hide Future Transactions', 'hideFuture')}
     </div>
@@ -664,8 +655,8 @@ function openChoices(title, options, current, onPick) {
   });
 }
 
-function catOptions(type, selected) {
-  const cats = state.categories.filter((c) => c.type === type);
+function catOptions(selected) {
+  const cats = state.categories;
   return `${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(`${c.icon} ${c.name}`)}</option>`).join('')}
     <option value="" ${!selected && !cats.length ? 'selected' : ''}>Uncategorized</option>`;
 }
@@ -693,7 +684,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   };
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
-  if (!tx && t.categoryId && catById(t.categoryId)?.type !== type) t.categoryId = '';
   openSheet(`
   <form class="form" id="tx-form">
     <h2>${esc(opts.title ?? `${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}`)}</h2>
@@ -704,7 +694,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}" ${tx || opts.draft ? '' : 'autofocus'}></label>
     ${listField('mainCategories')}
-    <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.type, t.categoryId)}</select></label>
+    <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
     ${listField('shops')}
     ${listField('payMethods')}
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date</label>
@@ -742,7 +732,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       }
       if (el.name !== 'type') return;
       form.querySelectorAll('.expense-only').forEach((f) => { f.hidden = el.value === 'income'; });
-      $('#tx-form [name=categoryId]').innerHTML = catOptions(el.value, '');
       if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
     submit: (form) => {
@@ -832,17 +821,16 @@ function deleteItem(key, id) {
 }
 
 function openCatForm(cat) {
-  const type = cat?.type ?? ui.catType;
   const icon = cat?.icon ?? ICONS[0];
   openSheet(`
   <form class="form" id="cat-form">
-    <h2>${cat ? 'Edit' : 'New'} ${type === 'income' ? 'Income' : 'Expense'} Category</h2>
+    <h2>${cat ? 'Edit' : 'New'} Category</h2>
     <label class="field"><span>Name</span><input name="name" maxlength="40" required value="${esc(cat?.name ?? '')}" ${cat ? '' : 'autofocus'}></label>
     <fieldset class="icons"><legend>Icon</legend>
       ${ICONS.map((i) => `<label><input type="radio" name="icon" value="${i}" ${i === icon ? 'checked' : ''}><span>${i}</span></label>`).join('')}
     </fieldset>
-    ${type === 'expense' ? `<label class="field"><span>Monthly budget (${esc(state.settings.currency)})</span>
-      <input name="budget" type="number" inputmode="decimal" step="0.01" min="0" value="${cat?.budget || ''}" placeholder="Used when Budget Mode is on"></label>` : ''}
+    <label class="field"><span>Monthly spending budget (${esc(state.settings.currency)})</span>
+      <input name="budget" type="number" inputmode="decimal" step="0.01" min="0" value="${cat?.budget || ''}" placeholder="Used when Budget Mode is on"></label>
     <div class="actions">
       ${cat ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
       <button type="button" class="btn" data-sact="cancel">Cancel</button>
@@ -859,7 +847,7 @@ function openCatForm(cat) {
       const live = cat && catById(cat.id);
       if (live) Object.assign(live, rec);
       else if (cat) state.categories.push({ ...cat, ...rec });
-      else state.categories.push({ id: L.uid(), type, ...rec });
+      else state.categories.push({ id: L.uid(), ...rec });
       save(); closeSheet(); render();
     },
   });
@@ -1318,7 +1306,7 @@ function openHelp() {
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
-      <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
+      <li>Turn on <b>Budget Mode</b> in Settings, then give categories a monthly spending budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
     </ul>
     <div class="actions"><button class="btn primary" data-sact="cancel">Got it</button></div></div>`, { cancel: closeSheet });
@@ -1351,8 +1339,7 @@ $('#import-file').addEventListener('change', async (e) => {
 });
 
 function loadSample() {
-  const byName = (type, name) => state.categories.find((c) => c.type === type && c.name === name)?.id
-    ?? state.categories.find((c) => c.type === type)?.id ?? null;
+  const byName = (type, name) => state.categories.find((c) => c.name === name)?.id ?? state.categories[0]?.id ?? null;
   const today = new Date();
   const year = today.getFullYear();
   const named = (list, name) => state[list].find((i) => i.name === name)?.id ?? null;
@@ -1465,23 +1452,21 @@ const actions = {
     state[el.dataset.list].sort((a, b) => a.name.localeCompare(b.name));
     save(); render(); toast('Sorted A–Z');
   },
-  'cat-type': (el) => { ui.catType = el.dataset.v; render(); },
   'toggle-edit-cats': () => { ui.editCats = !ui.editCats; render(); },
   'add-cat': () => openCatForm(null),
   'edit-cat': (el) => openCatForm(catById(el.dataset.id)),
   'cat-delete': (el) => deleteCategory(el.dataset.id),
   'cat-move': (el) => {
-    const same = state.categories.filter((c) => c.type === ui.catType);
+    const same = [...state.categories];
     const i = same.findIndex((c) => c.id === el.dataset.id);
     const j = i + Number(el.dataset.dir);
     if (j < 0 || j >= same.length) return;
     [same[i], same[j]] = [same[j], same[i]];
-    state.categories = [...state.categories.filter((c) => c.type !== ui.catType), ...same];
+    state.categories = same;
     save(); render();
   },
   'sort-cats': () => {
-    const same = state.categories.filter((c) => c.type === ui.catType).sort((a, b) => a.name.localeCompare(b.name));
-    state.categories = [...state.categories.filter((c) => c.type !== ui.catType), ...same];
+    state.categories = [...state.categories].sort((a, b) => a.name.localeCompare(b.name));
     save(); render(); toast('Sorted A–Z');
   },
   logout: () => {
@@ -1543,7 +1528,6 @@ document.addEventListener('change', (e) => {
   if (setting) { state.settings[setting] = e.target.checked; save(); render(); }
   if (change === 'main-filter') {
     ui.mainCategoryId = e.target.value === '*' ? null : e.target.value;
-    if (ui.mainCategoryId !== null && ui.categoryId && catById(ui.categoryId)?.type === 'income') ui.categoryId = null;
     render();
   }
   if (change === 'cat-filter') { ui.categoryId = e.target.value === '*' ? null : e.target.value; render(); }
@@ -1599,5 +1583,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 requireLogin().then(() => {
   render();
   Sync.init({ getState: () => state, applyRemote: applySynced, onStatus: onSyncStatus });
+  if (L.mergeSameNameCategories(state)) { save(); render(); }
   Sync.schedule(0);
 });

@@ -27,6 +27,27 @@ export function addMonths(iso, n) {
   return toISO(new Date(first.getFullYear(), first.getMonth(), Math.min(d, last)));
 }
 
+/**
+ * Categories are one list for expenses and income. Older data had separate lists, so a name could
+ * appear twice: keep the first, point transactions at it, and keep a budget if only the other had one.
+ * Mutates state; returns true when anything changed.
+ */
+export function mergeSameNameCategories(state) {
+  const keep = new Map();
+  const remap = new Map();
+  for (const c of state.categories ?? []) {
+    const key = String(c.name ?? '').trim().toLowerCase();
+    const first = keep.get(key);
+    if (!first) { keep.set(key, c); continue; }
+    remap.set(c.id, first.id);
+    if (!first.budget && c.budget) first.budget = c.budget;
+  }
+  if (!remap.size) return false;
+  state.categories = state.categories.filter((c) => !remap.has(c.id));
+  for (const t of state.transactions ?? []) if (remap.has(t.categoryId)) t.categoryId = remap.get(t.categoryId);
+  return true;
+}
+
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

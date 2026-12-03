@@ -87,7 +87,11 @@ test('planImport matches columns and names, flags problems and duplicates', () =
   assert.equal(pay.refs.shopId, null); // lists are ignored for income
   assert.equal(vet.amount, 80);
   assert.equal(vet.date, '2026-12-03');
-  assert.deepEqual(plan.newItems.categories, [{ name: 'Pets', type: 'expense' }]);
+  assert.deepEqual(plan.newItems.categories, [{ name: 'Pets' }]);
+  // categories are shared: income can use any of them
+  const shared = planImport([['Date', 'Type', 'Amount', 'Category'], ['2026-12-05', 'Income', 20, 'Groceries']], state());
+  assert.deepEqual(shared.rows[0].refs.categoryId, { id: 'c1' });
+  assert.deepEqual(shared.newItems.categories, []);
   assert.deepEqual(plan.newItems.shops.map((x) => x.name), ['Pet Shop']);
   assert.deepEqual(plan.newItems.payMethods.map((x) => x.name), ['Cash']);
 

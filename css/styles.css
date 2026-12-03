@@ -291,6 +291,7 @@ button:disabled { opacity: .35; cursor: default; }
 .row-sub { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row-amount { font-size: 19px; white-space: nowrap; }
 .chev { color: var(--muted); font-size: 24px; }
+.list-note { margin: 0; padding: 4px 16px 8px; font-size: 13px; color: var(--muted); text-align: center; }
 .pos { color: var(--green); }
 .neg { color: var(--red); }
 
