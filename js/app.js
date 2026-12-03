@@ -487,9 +487,11 @@ function moneyTable(head, rows, foot) {
 function renderCompare() {
   const rep = ui.report;
   const cmp = ui.compare;
-  const periods = L.comparePeriods(cmp.unit, state.transactions);
-  if (!periods.includes(cmp.b)) cmp.b = periods[0];
-  if (!periods.includes(cmp.a)) cmp.a = periods[Math.min(1, periods.length - 1)];
+  const periods = L.comparePeriods(cmp.unit, state.transactions, new Date(), { hideFuture: state.settings.hideFuture });
+  // Start with this month (or year) against the one before it.
+  const now = L.compareKey(cmp.unit);
+  if (!periods.includes(cmp.b)) cmp.b = now;
+  if (!periods.includes(cmp.a)) cmp.a = periods[periods.indexOf(cmp.b) + 1] ?? periods[0];
   const ra = L.compareRange(cmp.unit, cmp.a);
   const rb = L.compareRange(cmp.unit, cmp.b);
   const opts = { hideFuture: state.settings.hideFuture };

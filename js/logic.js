@@ -153,24 +153,30 @@ export function compareRange(unit, key) {
   return { start: `${key}-01`, end: `${key}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`, label: `${MONTHS[m - 1]} ${y}` };
 }
 
-/** The months or years to choose from, newest first: from the earliest transaction to now (at least two). */
-export function comparePeriods(unit, txns, today = new Date()) {
-  const dates = (txns ?? []).map((t) => t.date).filter(Boolean).sort();
+/** The month ('2026-12') or year ('2026') that `today` falls in. */
+export const compareKey = (unit, today = new Date()) => (unit === 'year' ? toISO(today).slice(0, 4) : toISO(today).slice(0, 7));
+
+/**
+ * The months or years to choose from, newest first: from the latest transaction (future ones too, unless
+ * `hideFuture`) or now, whichever is later, back to the earliest transaction or the period before now.
+ */
+export function comparePeriods(unit, txns, today = new Date(), { hideFuture = false } = {}) {
   const now = toISO(today);
-  const first = dates[0] && dates[0] < now ? dates[0] : now;
+  const dates = (txns ?? []).map((t) => t.date).filter((d) => d && (!hideFuture || d <= now)).sort();
+  const size = unit === 'year' ? 4 : 7;
+  const prev = unit === 'year' ? String(Number(now.slice(0, 4)) - 1)
+    : toISO(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
+  const newest = [now.slice(0, size), dates.at(-1)?.slice(0, size) ?? ''].sort().at(-1);
+  const oldest = [prev, dates[0]?.slice(0, size) ?? prev].sort()[0];
   const out = [];
-  if (unit === 'year') {
-    for (let y = Number(now.slice(0, 4)); y >= Number(first.slice(0, 4)) || out.length < 2; y--) out.push(String(y));
-    return out;
-  }
-  let y = Number(now.slice(0, 4));
-  let m = Number(now.slice(5, 7));
-  const stop = first.slice(0, 7);
-  while (out.length < 240) {
-    const key = `${y}-${String(m).padStart(2, '0')}`;
+  let y = Number(newest.slice(0, 4));
+  let m = unit === 'year' ? 1 : Number(newest.slice(5, 7));
+  while (out.length < 600) {
+    const key = unit === 'year' ? String(y) : `${y}-${String(m).padStart(2, '0')}`;
     out.push(key);
-    if (key <= stop && out.length >= 2) break;
-    if (--m === 0) { m = 12; y--; }
+    if (key <= oldest) break;
+    if (unit === 'year') y--;
+    else if (--m === 0) { m = 12; y--; }
   }
   return out;
 }
