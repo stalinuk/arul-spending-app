@@ -596,3 +596,39 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   z-index: 10;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- Denser layout: smaller text and gaps so more fits on a phone ---------- */
+.bar { padding: 6px 14px; }
+.title { font-size: 17px; }
+.link { font-size: 16px; padding: 4px 2px; }
+.link.plus { font-size: 26px; }
+.icon-btn { width: 30px; height: 30px; font-size: 16px; }
+.icon-btn[data-act="reports"] { font-size: 20px; }
+.period-btn { min-width: 130px; padding: 4px 14px; font-size: 16px; }
+.subbar { padding: 3px 14px; }
+.arrow { font-size: 28px; padding: 0 6px; }
+.filter-row { padding: 0 14px 5px; }
+
+.board { padding: 4px 18px 12px; }
+.ratio { height: 10px; margin: 6px 0 8px; }
+.board-row { padding: 3px 0; font-size: 16px; line-height: 1.25; }
+.board-row.big { padding: 5px 0; font-size: 20px; }
+.board-row.big small { font-size: 13px; }
+.board-row.sub { padding-left: 20px; }
+.budget { margin-top: 3px; height: 4px; }
+.budget-text { font-size: 12px; margin-top: 2px; }
+.board-note { font-size: 13px; padding: 0 0 3px 20px; }
+.dashed { margin: 8px 0 2px; }
+.board-actions { margin: 10px 0 6px; gap: 20px; }
+.chalk-btn { min-width: 120px; padding: 6px 12px; font-size: 18px; }
+.board-hint { font-size: 12px; margin-top: 4px; }
+
+.tx-count { padding: 0 14px 4px; font-size: 12px; }
+.totals { font-size: 15px; }
+.totals > div { padding: 5px; }
+.row { gap: 10px; min-height: 46px; padding: 5px 14px; }
+.row-icon { width: 28px; font-size: 21px; }
+.row-title { font-size: 16px; }
+.row-sub, .row-comment { font-size: 12.5px; }
+.row-amount { font-size: 16px; }
+.chev { font-size: 20px; }
