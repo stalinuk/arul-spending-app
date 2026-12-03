@@ -134,7 +134,7 @@ test('suggestDraft without history: shop names, Walmart/Costco and bank categori
   s.shops.push({ id: 's3', name: 'Costco' });
   assert.equal(suggestDraft({ type: 'expense', amount: 1, date: '2026-12-01', description: 'COSTCO GAS' }, s).shopId, 's3');
   const pay = suggestDraft({ type: 'income', amount: 1, date: '2026-12-01', description: 'WALMART REFUND' }, s);
-  assert.equal(pay.shopId, ''); // shops are for expenses only
+  assert.equal(pay.shopId, 'new:Walmart'); // income (a refund) can have a shop too
 });
 
 test('possibleDuplicate finds a matching transaction within 3 days', () => {
@@ -167,5 +167,5 @@ test('suggestDraft applies the best Note rule over other suggestions', () => {
   const gas = suggestDraft({ type: 'expense', amount: 40, date: '2026-12-01', description: 'COSTCO GAS #0382' }, s);
   assert.deepEqual([gas.categoryId, gas.shopId, gas.payMethodId], ['c2', 'costco', 'p1']);
   const refund = suggestDraft({ type: 'income', amount: 5, date: '2026-12-01', description: 'COSTCO WHSE REFUND' }, s);
-  assert.deepEqual([refund.categoryId, refund.shopId], ['shop', '']); // shops are for expenses only
+  assert.deepEqual([refund.categoryId, refund.mainCategoryId, refund.shopId], ['shop', 'home', 'costco']); // income gets the lists too
 });

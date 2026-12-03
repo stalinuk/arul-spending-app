@@ -201,16 +201,15 @@ export function suggestDraft(upload, state) {
   const catDefault = categoryId && state.categories.find((c) => c.id === categoryId)?.mainCategoryId;
   const defaultMain = catDefault && (state.mainCategories ?? []).some((m) => m.id === catDefault) ? catDefault : undefined;
   const lastMain = categoryId && sortTransactions(state.transactions.filter((t) => t.categoryId === categoryId && t.mainCategoryId))[0];
-  const expense = upload.type === 'expense';
   const draft = {
     type: upload.type,
     amount: upload.amount,
     date: upload.date,
     note: (prev?.note || upload.description).slice(0, 80),
     categoryId,
-    mainCategoryId: expense ? (prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '') : '',
-    shopId: expense ? (prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : '')) : '',
-    payMethodId: expense ? (upload.payMethodId ?? prev?.payMethodId ?? '') : '',
+    mainCategoryId: prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '',
+    shopId: prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : ''),
+    payMethodId: upload.payMethodId ?? prev?.payMethodId ?? '',
     importedFrom: upload.description,
   };
   // A Note rule (Settings) for text in the description fills in what it sets.
@@ -218,13 +217,11 @@ export function suggestDraft(upload, state) {
   if (rule) {
     const has = (list, id) => Boolean(id) && (state[list] ?? []).some((x) => x.id === id);
     if (has('categories', rule.categoryId)) draft.categoryId = rule.categoryId;
-    if (expense) {
-      const catMain = state.categories.find((c) => c.id === rule.categoryId)?.mainCategoryId;
-      const main = has('mainCategories', rule.mainCategoryId) ? rule.mainCategoryId : (has('mainCategories', catMain) ? catMain : null);
-      if (main) draft.mainCategoryId = main;
-      if (has('shops', rule.shopId)) draft.shopId = rule.shopId;
-      if (has('payMethods', rule.payMethodId)) draft.payMethodId = rule.payMethodId;
-    }
+    const catMain = state.categories.find((c) => c.id === rule.categoryId)?.mainCategoryId;
+    const main = has('mainCategories', rule.mainCategoryId) ? rule.mainCategoryId : (has('mainCategories', catMain) ? catMain : null);
+    if (main) draft.mainCategoryId = main;
+    if (has('shops', rule.shopId)) draft.shopId = rule.shopId;
+    if (has('payMethods', rule.payMethodId)) draft.payMethodId = rule.payMethodId;
   }
   return draft;
 }

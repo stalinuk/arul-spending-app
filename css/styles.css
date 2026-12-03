@@ -424,17 +424,14 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 /* ---------- Sheet dialog ---------- */
 
 .sheet {
-  width: min(520px, 100vw);
+  width: min(520px, calc(100vw - 20px));
   max-height: 92dvh;
-  margin: auto auto 0;
+  margin: auto; /* centred on the screen */
   padding: 0;
   border: 0;
-  border-radius: 16px 16px 0 0;
+  border-radius: 16px;
   background: var(--bg);
   color: var(--text);
-}
-@media (min-width: 600px) {
-  .sheet { margin: auto; border-radius: 16px; }
 }
 .sheet::backdrop { background: rgba(0, 0, 0, .5); }
 
@@ -461,12 +458,17 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .field[hidden] { display: none; }
 
 /* Transaction form: compact, so it fits a phone screen without scrolling. Inputs keep 16px so iPhones don't zoom in. */
-.tx-compact { padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.tx-compact { padding: 12px 14px; }
 .tx-compact h2 { margin: 0 0 6px; font-size: 17px; }
 .tx-compact .seg > label > span { padding: 4px 10px; font-size: 15px; }
 .tx-compact .field { margin: 6px 0; }
 .tx-compact .field > span, .tx-compact .field > label { margin-bottom: 2px; font-size: 12px; }
 .tx-compact .field input, .tx-compact .field select, .tx-compact .field textarea { padding: 7px 9px; font-size: 16px; border-radius: 8px; }
+/* Same height for every box, so Amount and Date (and the dropdown pairs) line up. */
+.tx-compact .field input, .tx-compact .field select { display: block; height: 38px; margin: 0; line-height: 22px; }
+.tx-compact .field input[type="date"] { -webkit-appearance: none; appearance: none; text-align: left; }
+.tx-compact .field input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+.tx-compact .field input[type="date"]::-webkit-calendar-picker-indicator { margin: 0 0 0 4px; }
 .tx-compact .field select { text-overflow: ellipsis; }
 .tx-compact .field textarea { min-height: 0; }
 .tx-compact .field-hint { margin-top: 2px; font-size: 11px; }

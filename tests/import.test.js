@@ -84,7 +84,7 @@ test('planImport matches columns and names, flags problems and duplicates', () =
   assert.deepEqual(plan.dateRange, ['2026-12-01', '2026-12-31']);
   const [shop, pay, vet] = plan.rows;
   assert.deepEqual(shop.refs, { categoryId: { id: 'c1' }, mainCategoryId: { id: 'm1' }, shopId: { id: 's1' }, payMethodId: { id: 'p1' } });
-  assert.equal(pay.refs.shopId, null); // lists are ignored for income
+  assert.deepEqual(pay.refs.shopId, { name: 'Ignored shop' }); // income can have a shop too
   assert.equal(vet.amount, 80);
   assert.equal(vet.date, '2026-12-03');
   assert.deepEqual(plan.newItems.categories, [{ name: 'Pets' }]);
@@ -92,7 +92,7 @@ test('planImport matches columns and names, flags problems and duplicates', () =
   const shared = planImport([['Date', 'Type', 'Amount', 'Category'], ['2026-12-05', 'Income', 20, 'Groceries']], state());
   assert.deepEqual(shared.rows[0].refs.categoryId, { id: 'c1' });
   assert.deepEqual(shared.newItems.categories, []);
-  assert.deepEqual(plan.newItems.shops.map((x) => x.name), ['Pet Shop']);
+  assert.deepEqual(plan.newItems.shops.map((x) => x.name), ['Ignored shop', 'Pet Shop']);
   assert.deepEqual(plan.newItems.payMethods.map((x) => x.name), ['Cash']);
 
   const strict = planImport(rows, state(), { createMissing: false, skipDuplicates: false, dayFirst: true });
@@ -213,5 +213,5 @@ test('applyImport fills the main category from the category default when the fil
   applyImport(s, plan, uid);
   const [exp, inc] = s.transactions.slice(-2);
   assert.equal(exp.mainCategoryId, 'm1');
-  assert.equal(inc.mainCategoryId, null);
+  assert.equal(inc.mainCategoryId, 'm1'); // income gets the default too
 });

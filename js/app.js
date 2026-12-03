@@ -262,7 +262,7 @@ function boardRow(c, type, factor) {
 /** The period's transactions, narrowed by the Main Category and Category filters (both may be set). */
 function filteredTxns() {
   let txns = periodTxns();
-  if (ui.mainCategoryId !== null) txns = txns.filter((t) => t.type === 'expense' && (t.mainCategoryId ?? '') === ui.mainCategoryId);
+  if (ui.mainCategoryId !== null) txns = txns.filter((t) => (t.mainCategoryId ?? '') === ui.mainCategoryId);
   if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
   return txns;
 }
@@ -317,9 +317,7 @@ function txRow(t) {
   const showNote = state.settings.showNote && t.note;
   const details = [L.formatDateLong(t.date)];
   if (showNote) details.push(catName);
-  if (t.type === 'expense') {
-    ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
-  }
+  ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
@@ -491,9 +489,9 @@ function renderReports() {
   let body;
   if (rep.mode === 'categories') {
     const sum = L.summarize(txns, state.categories);
-    const grouped = rep.type === 'expense' && LISTS[rep.group];
+    const grouped = LISTS[rep.group];
     const list = grouped
-      ? L.groupTotals(txns.filter((t) => t.type === 'expense'), LISTS[rep.group].field, state[rep.group])
+      ? L.groupTotals(txns.filter((t) => t.type === rep.type), LISTS[rep.group].field, state[rep.group])
       : (rep.type === 'income' ? sum.incomeByCategory : sum.expenseByCategory);
     const total = rep.type === 'income' ? sum.income : sum.expense;
     const items = list.map((c, i) => ({ label: c.name, value: c.amount, color: COLORS[i % COLORS.length] }));
@@ -504,10 +502,10 @@ function renderReports() {
           <button class="${rep.type === 'expense' ? 'on' : ''}" data-act="rep" data-k="type" data-v="expense">Expense</button>
           <button class="${rep.type === 'income' ? 'on' : ''}" data-act="rep" data-k="type" data-v="income">Income</button>
         </div>
-        ${rep.type === 'expense' ? `<div class="seg small" aria-label="Group by">
+        ${`<div class="seg small" aria-label="Group by">
           ${[['category', 'Category'], ...LIST_KEYS.map((k) => [k, LISTS[k].short])].map(([k, label]) => `<button
             class="${(LISTS[rep.group] ? rep.group : 'category') === k ? 'on' : ''}" data-act="rep" data-k="group" data-v="${k}">${label}</button>`).join('')}
-        </div>` : ''}
+        </div>`}
         <div class="seg small">
           <button class="${rep.chart === 'bar' ? 'on' : ''}" data-act="rep" data-k="chart" data-v="bar" aria-label="Bar chart">▮▮</button>
           <button class="${rep.chart === 'pie' ? 'on' : ''}" data-act="rep" data-k="chart" data-v="pie" aria-label="Pie chart">◔</button>
@@ -714,7 +712,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   if (!tx && t.categoryId && !t.mainCategoryId) t.mainCategoryId = defaultMainFor(t.categoryId);
   const firstMatch = L.matchRule(state.rules, t.note);
   let lastRule = firstMatch?.rule.id ?? null; // apply a rule only when the matching rule changes
-  const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
+  const listField = (k) => `<label class="field"><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   openSheet(`
   <form class="form tx-compact" id="tx-form">
@@ -783,7 +781,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         }
       }
       if (el.name !== 'type') return;
-      form.querySelectorAll('.expense-only').forEach((f) => { f.hidden = el.value === 'income'; });
       if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
     submit: (form) => {
@@ -799,7 +796,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         comments: String(fd.get('comments') || '').trim(),
       };
       for (const k of LIST_KEYS) {
-        let v = rec.type === 'expense' ? fd.get(LISTS[k].field) || null : null;
+        let v = fd.get(LISTS[k].field) || null;
         if (v && v.startsWith('new:')) { // a recognised store that is not in the list yet, e.g. Walmart
           const name = v.slice(4);
           const found = state[k].find((x) => x.name.toLowerCase() === name.toLowerCase());
@@ -1248,7 +1245,7 @@ function openUploadPreview(fileName, parse) {
         fresh.forEach((it) => state.uploads.push({
           id: L.uid(), status: 'pending', date: it.date, amount: it.amount, type: it.type, description: it.description,
           bankCategory: it.bankCategory || '', source: fileName, uploadedAt: now, row: it.row,
-          payMethodId: it.type === 'expense' ? (opts.payMethodId || null) : null,
+          payMethodId: opts.payMethodId || null,
         }));
         save(); closeSheet();
         ui.tab = 'uploaded';
@@ -1504,7 +1501,7 @@ function openHelp() {
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>To change the order of categories (and of main categories, shops and pay methods), tap <b>Edit</b> on the <b>Categories</b> tab, then drag ☰ or use ↑ ↓. Dropdowns show the same order.</li>
-      <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
+      <li>Expenses and income can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>

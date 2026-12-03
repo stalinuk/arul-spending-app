@@ -170,7 +170,7 @@ export function planImport(rows, state, options = {}) {
       categoryId: ref(cats, norm(category), category, 'categories'),
     };
     for (const f of LIST_FIELDS) {
-      const name = type === 'expense' ? text(get(row, f.col)) : '';
+      const name = text(get(row, f.col));
       refs[f.field] = ref(lists[f.list], norm(name), name, f.list);
     }
     const key = dupKey(d.iso, type, amount, category, note);
@@ -224,8 +224,8 @@ export function applyImport(state, plan, uid) {
       note: r.note,
       comments: r.comments ?? '',
     };
-    for (const f of LIST_FIELDS) t[f.field] = r.type === 'expense' ? resolve(f.list, r.refs[f.field]) : null;
-    if (t.type === 'expense' && !t.mainCategoryId) { // no main category in the file: use the category's default
+    for (const f of LIST_FIELDS) t[f.field] = resolve(f.list, r.refs[f.field]);
+    if (!t.mainCategoryId) { // no main category in the file: use the category's default
       const main = state.categories.find((c) => c.id === t.categoryId)?.mainCategoryId;
       if (main && (state.mainCategories ?? []).some((m) => m.id === main)) t.mainCategoryId = main;
     }
