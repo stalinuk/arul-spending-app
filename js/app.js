@@ -672,7 +672,7 @@ function defaultMainFor(categoryId) {
 function catOptions(selected) {
   const cats = state.categories;
   return `${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(`${c.icon} ${c.name}`)}</option>`).join('')}
-    <option value="" ${!selected && !cats.length ? 'selected' : ''}>Uncategorized</option>`;
+    <option value="" ${!selected ? 'selected' : ''}>Uncategorized</option>`;
 }
 
 function defaultDate() {
@@ -696,6 +696,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     type, amount: '', categoryId: ui.categoryId || '', date: defaultDate(), note: '', comments: '',
     mainCategoryId: ui.mainCategoryId || '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
+  // A new transaction starts with the first category (what the dropdown shows) and that category's default main category.
+  if (!tx && !t.categoryId && !opts.draft && state.categories.length) t.categoryId = state.categories[0].id;
   if (!tx && t.categoryId && !t.mainCategoryId) t.mainCategoryId = defaultMainFor(t.categoryId);
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
