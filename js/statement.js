@@ -206,7 +206,6 @@ export function suggestDraft(upload, state) {
     date: upload.date,
     note: (prev?.note || upload.description).slice(0, 80),
     categoryId,
-    accountId: upload.accountId ?? prev?.accountId ?? '',
     mainCategoryId: expense ? (prev?.mainCategoryId ?? lastMain?.mainCategoryId ?? '') : '',
     shopId: expense ? (prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : '')) : '',
     payMethodId: expense ? (upload.payMethodId ?? prev?.payMethodId ?? '') : '',

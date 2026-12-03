@@ -62,7 +62,7 @@ function defaultState() {
       cat('income', 'Salary', '💼'), cat('income', 'Bonus', '🎁'), cat('income', 'Interest', '🏦'),
       cat('income', 'Other Income', '💰'),
     ],
-    accounts: [{ id: L.uid() + 'c', name: 'Cash' }, { id: L.uid() + 'b', name: 'Bank Account' }],
+    accounts: [], // no longer used; kept so older data and synced copies still load
     mainCategories: [['Housing', '🏠'], ['Utilities', '💡'], ['Transport', '🚗'], ['Food', '🍽️'], ['Education', '🎓'],
       ['Finance', '🏦'], ['Personal', '👕'], ['Other', '📦']].map(item),
     shops: [['Supermarket', '🛒'], ['Online', '🌐'], ['Petrol Station', '⛽'], ['Restaurant', '🍽️'], ['Local Store', '🏪'],
@@ -141,7 +141,6 @@ const ui = {
 const money = (n, opts) => L.formatMoney(n, state.settings.currency, opts);
 const range = () => L.periodRange(state.settings.period, ui.offset);
 const catById = (id) => state.categories.find((c) => c.id === id);
-const accById = (id) => state.accounts.find((a) => a.id === id);
 const itemById = (list, id) => state[list].find((x) => x.id === id);
 const periodTxns = (extra = {}) => L.visibleTransactions(state.transactions, range(),
   { hideFuture: state.settings.hideFuture, ...extra });
@@ -421,8 +420,6 @@ function renderSettings() {
       ${sw('Carry Over', 'carryOver', 'Add the previous periods’ balance')}
       ${sw('Hide Future Transactions', 'hideFuture')}
     </div>
-    <h2>Account Management</h2>
-    <div class="group">${opt('Accounts', state.accounts.length, 'accounts')}</div>
     <h2>User Interface</h2>
     <div class="group">
       ${opt('Dark Mode', THEME_LABELS[s.theme], 'pick-theme')}
@@ -685,7 +682,7 @@ function defaultDate() {
  */
 function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
-    type, amount: '', categoryId: ui.categoryId || '', accountId: null, date: defaultDate(), note: '', comments: '',
+    type, amount: '', categoryId: ui.categoryId || '', date: defaultDate(), note: '', comments: '',
     mainCategoryId: ui.mainCategoryId || '', shopId: '', payMethodId: '', ...(opts.draft || {}),
   };
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
@@ -759,7 +756,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       if (live) Object.assign(live, rec);
       else {
         const id = tx?.id ?? L.uid();
-        state.transactions.push({ id, createdAt: tx?.createdAt ?? Date.now(), accountId: t.accountId ?? null, ...rec });
+        state.transactions.push({ id, createdAt: tx?.createdAt ?? Date.now(), ...rec });
         opts.onSaved?.(id);
       }
       save(); closeSheet(); render();
@@ -863,45 +860,6 @@ function deleteCategory(id) {
   state.categories = state.categories.filter((c) => c.id !== id);
   state.transactions.forEach((t) => { if (t.categoryId === id) t.categoryId = null; });
   save(); render();
-}
-
-function openAccounts() {
-  openSheet(`
-  <form class="form" id="acc-form">
-    <h2>Accounts</h2>
-    <ul class="acc-list">
-      ${state.accounts.map((a) => `<li><span>${esc(a.name)}</span>
-        <button type="button" class="mini" data-sact="rename" data-id="${esc(a.id)}" aria-label="Rename ${esc(a.name)}">✎</button>
-        <button type="button" class="mini danger" data-sact="remove" data-id="${esc(a.id)}" aria-label="Delete ${esc(a.name)}">✕</button></li>`).join('')
-      || '<li class="empty">No accounts yet.</li>'}
-    </ul>
-    <label class="field"><span>New account</span><input name="name" maxlength="40" placeholder="e.g. Credit Card"></label>
-    <div class="actions">
-      <button type="button" class="btn" data-sact="cancel">Close</button>
-      <button type="submit" class="btn primary">Add</button>
-    </div>
-  </form>`, {
-    cancel: () => { closeSheet(); render(); },
-    rename: (el) => {
-      const a = accById(el.dataset.id);
-      const name = prompt('Account name', a.name);
-      if (name && name.trim()) { a.name = name.trim(); save(); openAccounts(); }
-    },
-    remove: (el) => {
-      const a = accById(el.dataset.id);
-      const used = state.transactions.filter((t) => t.accountId === a.id).length;
-      if (!confirm(`Delete “${a.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no account.` : ''}`)) return;
-      state.accounts = state.accounts.filter((x) => x.id !== a.id);
-      state.transactions.forEach((t) => { if (t.accountId === a.id) t.accountId = null; });
-      save(); openAccounts();
-    },
-    submit: (form) => {
-      const name = String(new FormData(form).get('name') || '').trim();
-      if (!name) return toast('Enter an account name');
-      state.accounts.push({ id: L.uid(), name });
-      save(); openAccounts();
-    },
-  });
 }
 
 // ---------- Uploaded transactions (bank statements) ----------
@@ -1020,7 +978,7 @@ function askPdfPassword(wrong) {
 function copyTx(id) {
   const src = state.transactions.find((t) => t.id === id);
   if (!src) return;
-  const { id: _id, createdAt, updatedAt, importedFrom, ...fields } = src;
+  const { id: _id, createdAt, updatedAt, importedFrom, accountId, ...fields } = src;
   openTxForm(null, src.type, {
     draft: { ...fields, date: L.addMonths(src.date, 1) },
     title: `Copy ${src.type === 'income' ? 'Income' : 'Expense'}`,
@@ -1030,7 +988,7 @@ function copyTx(id) {
 }
 
 function openUploadPreview(fileName, parse) {
-  const opts = { dayFirst: false, negativeIs: undefined, accountId: '', payMethodId: '' };
+  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: '' };
   const show = () => {
     const res = parse(opts);
     if (res.error) {
@@ -1077,7 +1035,7 @@ function openUploadPreview(fileName, parse) {
         fresh.forEach((it) => state.uploads.push({
           id: L.uid(), status: 'pending', date: it.date, amount: it.amount, type: it.type, description: it.description,
           bankCategory: it.bankCategory || '', source: fileName, uploadedAt: now, row: it.row,
-          accountId: opts.accountId || null, payMethodId: it.type === 'expense' ? (opts.payMethodId || null) : null,
+          payMethodId: it.type === 'expense' ? (opts.payMethodId || null) : null,
         }));
         save(); closeSheet();
         ui.tab = 'uploaded';
@@ -1370,7 +1328,6 @@ $('#import-file').addEventListener('change', async (e) => {
 function loadSample() {
   const byName = (type, name) => state.categories.find((c) => c.type === type && c.name === name)?.id
     ?? state.categories.find((c) => c.type === type)?.id ?? null;
-  const acc = state.accounts[state.accounts.length - 1]?.id ?? null;
   const today = new Date();
   const year = today.getFullYear();
   const named = (list, name) => state[list].find((i) => i.name === name)?.id ?? null;
@@ -1381,7 +1338,7 @@ function loadSample() {
   const SHOP = { Groceries: 'Supermarket', Fuel: 'Petrol Station', 'Eating Out': 'Restaurant', Shopping: 'Online', 'Car Service': 'Local Store' };
   const PAY = { Mortgage: 'Bank Transfer', Electricity: 'Bank Transfer', Gas: 'Bank Transfer', Insurance: 'Bank Transfer', Subscriptions: 'Credit Card' };
   const add = (type, cat, amount, d, note = '') => state.transactions.push({
-    id: L.uid(), createdAt: Date.now(), type, amount: L.round2(amount), categoryId: byName(type, cat), accountId: acc, date: L.toISO(d), note,
+    id: L.uid(), createdAt: Date.now(), type, amount: L.round2(amount), categoryId: byName(type, cat), date: L.toISO(d), note,
     ...(type === 'expense' ? {
       mainCategoryId: named('mainCategories', MAIN[cat]),
       shopId: named('shops', SHOP[cat]),
@@ -1457,7 +1414,7 @@ const actions = {
   'export-csv': () => {
     const txns = viewTxns();
     if (!txns.length) return toast('No transactions to export');
-    download(`transactions-${fileLabel()}.csv`, L.toCSV(txns, state.categories, state.accounts, state), 'text/csv');
+    download(`transactions-${fileLabel()}.csv`, L.toCSV(txns, state.categories, state), 'text/csv');
   },
   'export-xlsx': () => {
     const txns = viewTxns();
@@ -1503,7 +1460,6 @@ const actions = {
     state.categories = [...state.categories.filter((c) => c.type !== ui.catType), ...same];
     save(); render(); toast('Sorted A–Z');
   },
-  accounts: openAccounts,
   logout: () => {
     if (!confirm(`Sign out of this device?${Sync.isEnabled() ? ' Sync will be turned off here too.' : ''}`)) return;
     Sync.disconnect();
@@ -1528,7 +1484,7 @@ const actions = {
   restore: () => $('#import-file').click(),
   'export-all': () => {
     if (!state.transactions.length) return toast('No transactions to export');
-    download('transactions-all.csv', L.toCSV(L.sortTransactions(state.transactions, 'date-asc'), state.categories, state.accounts, state), 'text/csv');
+    download('transactions-all.csv', L.toCSV(L.sortTransactions(state.transactions, 'date-asc'), state.categories, state), 'text/csv');
   },
   sample: () => {
     if (state.transactions.length && !confirm('Add sample transactions alongside your existing data?')) return;

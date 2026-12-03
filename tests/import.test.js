@@ -83,7 +83,7 @@ test('planImport matches columns and names, flags problems and duplicates', () =
   assert.deepEqual(plan.totals, { expense: 122.5, income: 3600, expenseCount: 2, incomeCount: 1 });
   assert.deepEqual(plan.dateRange, ['2026-12-01', '2026-12-31']);
   const [shop, pay, vet] = plan.rows;
-  assert.deepEqual(shop.refs, { categoryId: { id: 'c1' }, accountId: { id: 'a1' }, mainCategoryId: { id: 'm1' }, shopId: { id: 's1' }, payMethodId: { id: 'p1' } });
+  assert.deepEqual(shop.refs, { categoryId: { id: 'c1' }, mainCategoryId: { id: 'm1' }, shopId: { id: 's1' }, payMethodId: { id: 'p1' } });
   assert.equal(pay.refs.shopId, null); // lists are ignored for income
   assert.equal(vet.amount, 80);
   assert.equal(vet.date, '2026-12-03');
@@ -128,8 +128,8 @@ test('sample workbook round-trips through the xlsx writer and reader', async () 
   assert.match(sheet1, /<formula1>&quot;Expense,Income&quot;<\/formula1>/);
 
   const rows = await readXlsx(bytes);
-  assert.deepEqual(rows[0], ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note', 'Comments']);
-  assert.deepEqual(rows[1], [isoToSerial('2026-11-30'), 'Expense', 42.5, 'Groceries', 'Food', 'Supermarket', 'Debit Card', 'Bank Account', 'Weekly shop', 'Bought extra for the weekend party']);
+  assert.deepEqual(rows[0], ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Note', 'Comments']);
+  assert.deepEqual(rows[1], [isoToSerial('2026-11-30'), 'Expense', 42.5, 'Groceries', 'Food', 'Supermarket', 'Debit Card', 'Weekly shop', 'Bought extra for the weekend party']);
   assert.equal(planImport(rows, s).rows[0].comments, 'Bought extra for the weekend party');
   const lists = await readXlsx(bytes, 'lists');
   assert.deepEqual(lists.map((r) => r[0]), ['Category', 'Groceries', 'Fuel', 'Salary']);
@@ -144,7 +144,7 @@ test('export workbook keeps all fields and re-imports as duplicates', async () =
   const s = state();
   s.transactions.push({ id: 't1', type: 'expense', amount: 7.25, categoryId: 'c2', mainCategoryId: 'm1', shopId: 's1', payMethodId: 'p1', accountId: 'a1', date: '2026-12-05', note: 'Tom & "Jerry" <3' });
   const rows = await readXlsx(buildXlsx(workbookSheets(s, s.transactions)));
-  assert.deepEqual(rows[2].slice(1), ['Expense', 7.25, 'Fuel', 'Food', 'Supermarket', 'Debit Card', 'Bank Account', 'Tom & "Jerry" <3']);
+  assert.deepEqual(rows[2].slice(1), ['Expense', 7.25, 'Fuel', 'Food', 'Supermarket', 'Debit Card', 'Tom & "Jerry" <3']);
   const plan = planImport(rows, s);
   assert.equal(plan.duplicates, 2);
   assert.equal(plan.rows.length, 0);

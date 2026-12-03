@@ -117,7 +117,7 @@ test('suggestDraft learns from the last move for the same merchant', () => {
     payMethodId: 'p1', accountId: 'a1', note: 'Weekly groceries', importedFrom: 'WAL-MART #1111 DALLAS TX' });
   const d = suggestDraft({ type: 'expense', amount: 50, date: '2026-12-01', description: 'WAL-MART #2222 AUSTIN TX', accountId: null }, s);
   assert.deepEqual({ ...d }, {
-    type: 'expense', amount: 50, date: '2026-12-01', note: 'Weekly groceries', categoryId: 'c1', accountId: 'a1',
+    type: 'expense', amount: 50, date: '2026-12-01', note: 'Weekly groceries', categoryId: 'c1',
     mainCategoryId: 'm1', shopId: 's1', payMethodId: 'p1', importedFrom: 'WAL-MART #2222 AUSTIN TX',
   });
 });

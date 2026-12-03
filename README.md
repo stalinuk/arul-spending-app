@@ -9,22 +9,22 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   with an income/expense ratio bar and spending by category (largest first). Tap a category to see its transactions.
 - **Time periods**: weekly, monthly, quarterly, yearly or all time. Tap the period button to change it,
   and use the arrows or swipe left/right to move between periods.
-- **Transactions**: add, edit and delete income and expenses with amount, category, date, account and note.
-  Sort by date or amount, filter by account, and export the current view to CSV.
+- **Transactions**: add, edit and delete income and expenses with amount, category, date, note and comments.
+  Sort by date or amount, filter by main category and category, and export the current view to CSV.
 - **Categories**: separate expense and income lists with emoji icons. Add, rename, reorder, sort A–Z and delete.
 - **Main Category, Shop and Pay Method**: extra dropdowns on expenses. Each list has its own page on the Categories tab
   to add, rename, reorder, sort and delete values. Choosing a category suggests the main category last used with it.
   Reports can group expenses by any of them, and CSV exports include them.
 - **Transactions screen**: filter by **Main Category**, **Category**, or both. Each transaction has a **Copy** button that
-  opens the same transaction dated one month later, to edit and save (or cancel). Transactions no longer show an Account
-  field.
+  opens the same transaction dated one month later, to edit and save (or cancel). There are no accounts: the app tracks
+  spending by category, main category, shop and pay method.
 - **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time,
   each with a table. Reports have their own Week / Month / Quarter / Year / All switch (remembered, separate from the
   Spending screen). The yearly cash-flow table lists every month with income, expense and net, plus totals and a monthly average.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
-  hide future transactions, accounts, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
+  hide future transactions, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
 - **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (PDF, CSV, Excel, OFX or QFX). PDFs are read on your device with pdf.js; password-protected PDFs ask for the password, which is not saved. Scanned (picture) PDFs cannot be read.
   Its transactions go to the **Uploaded** screen only. **Delete** removes one; **Move** opens it in the transaction form,
   pre-filled (category, shop and pay method are suggested from what you chose last time for the same merchant, and
@@ -32,8 +32,8 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Re-uploading an overlapping statement skips lines already uploaded, moved or deleted. Uploaded lines sync between devices.
 - **Import from Excel or CSV**: Transactions → Import/Export adds expenses and income from a .xlsx or .csv file.
   A preview shows what will be added, rows with problems, duplicates already in the app (skipped by default) and new
-  category/list values. **Download sample Excel** gives a template whose Category, Main Category, Shop, Pay Method and
-  Account columns are dropdowns filled from your own lists. The current view or everything can be exported to Excel or CSV.
+  category/list values. **Download sample Excel** gives a template whose Category, Main Category, Shop and Pay Method
+  columns are dropdowns filled from your own lists. The current view or everything can be exported to Excel or CSV.
 - **GitHub Sync**: keeps the same data on all your devices through a secret Gist in your GitHub account,
   encrypted with your password. Changes merge record by record, so edits on two devices are both kept.
 - **Backups**: download all data as JSON and restore it, export everything as CSV, load sample data, or erase everything.

@@ -74,10 +74,9 @@ export function inRange(date, range) {
   return (!range.start || date >= range.start) && (!range.end || date <= range.end);
 }
 
-export function visibleTransactions(txns, range, { hideFuture = false, today = toISO(new Date()), accountId = null } = {}) {
+export function visibleTransactions(txns, range, { hideFuture = false, today = toISO(new Date()) } = {}) {
   return txns.filter((t) => inRange(t.date, range)
-    && (!hideFuture || t.date <= today)
-    && (!accountId || t.accountId === accountId));
+    && (!hideFuture || t.date <= today));
 }
 
 /** Totals plus per-category breakdowns, largest first. */
@@ -201,18 +200,17 @@ function csvCell(v) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function toCSV(txns, categories, accounts, { mainCategories = [], shops = [], payMethods = [] } = {}) {
+export function toCSV(txns, categories, { mainCategories = [], shops = [], payMethods = [] } = {}) {
   const names = (list) => new Map(list.map((x) => [x.id, x.name]));
   const cat = names(categories);
-  const acc = names(accounts);
   const main = names(mainCategories);
   const shop = names(shops);
   const pay = names(payMethods);
-  const rows = [['Date', 'Type', 'Main Category', 'Category', 'Shop', 'Pay Method', 'Account', 'Amount', 'Note', 'Comments']];
+  const rows = [['Date', 'Type', 'Main Category', 'Category', 'Shop', 'Pay Method', 'Amount', 'Note', 'Comments']];
   for (const t of txns) {
     rows.push([t.date, t.type === 'income' ? 'Income' : 'Expense', main.get(t.mainCategoryId) ?? '',
       cat.get(t.categoryId) ?? 'Uncategorized', shop.get(t.shopId) ?? '', pay.get(t.payMethodId) ?? '',
-      acc.get(t.accountId) ?? '', round2(t.amount).toFixed(2), t.note ?? '', t.comments ?? '']);
+      round2(t.amount).toFixed(2), t.note ?? '', t.comments ?? '']);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

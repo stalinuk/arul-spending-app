@@ -3,7 +3,7 @@
 
 import { serialToISO } from './xlsx.js';
 
-export const COLUMNS = ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Account', 'Note', 'Comments'];
+export const COLUMNS = ['Date', 'Type', 'Amount', 'Category', 'Main Category', 'Shop', 'Pay Method', 'Note', 'Comments'];
 
 const HEADERS = {
   date: ['date', 'transaction date', 'txn date', 'posted date'],
@@ -13,7 +13,6 @@ const HEADERS = {
   mainCategory: ['main category', 'maincategory', 'main', 'category group', 'group'],
   shop: ['shop', 'store', 'merchant', 'vendor', 'payee'],
   payMethod: ['pay method', 'paymethod', 'payment method', 'payment', 'paid by', 'payment type'],
-  account: ['account', 'account name'],
   note: ['note', 'notes', 'description', 'memo', 'details'],
   comments: ['comments', 'comment', 'remarks', 'remark'],
 };
@@ -25,7 +24,7 @@ const LIST_FIELDS = [
   { col: 'payMethod', list: 'payMethods', field: 'payMethodId', label: 'Pay Methods', icon: '💳' },
 ];
 export const NEW_ITEM_LABELS = {
-  categories: 'Categories', accounts: 'Accounts', ...Object.fromEntries(LIST_FIELDS.map((f) => [f.list, f.label])),
+  categories: 'Categories', ...Object.fromEntries(LIST_FIELDS.map((f) => [f.list, f.label])),
 };
 
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -134,9 +133,9 @@ export function planImport(rows, state, options = {}) {
 
   const catKey = (type, name) => `${type}|${norm(name)}`;
   const cats = new Map(state.categories.map((c) => [catKey(c.type, c.name), c.id]));
-  const lists = Object.fromEntries([...LIST_FIELDS.map((f) => f.list), 'accounts']
+  const lists = Object.fromEntries(LIST_FIELDS.map((f) => f.list)
     .map((l) => [l, new Map((state[l] ?? []).map((x) => [norm(x.name), x.id]))]));
-  const newItems = { categories: new Map(), accounts: new Map(), ...Object.fromEntries(LIST_FIELDS.map((f) => [f.list, new Map()])) };
+  const newItems = { categories: new Map(), ...Object.fromEntries(LIST_FIELDS.map((f) => [f.list, new Map()])) };
 
   const catName = new Map(state.categories.map((c) => [c.id, c.name]));
   const dupKey = (date, type, amount, cat, note) => [date, type, amount.toFixed(2), norm(cat), norm(note)].join('|');
@@ -170,7 +169,6 @@ export function planImport(rows, state, options = {}) {
     const comments = text(get(row, 'comments'));
     const refs = {
       categoryId: ref(cats, catKey(type, category), category, 'categories', { type }),
-      accountId: ref(lists.accounts, norm(text(get(row, 'account'))), text(get(row, 'account')), 'accounts'),
     };
     for (const f of LIST_FIELDS) {
       const name = type === 'expense' ? text(get(row, f.col)) : '';
@@ -211,7 +209,6 @@ export function applyImport(state, plan, uid) {
     if (created.has(key)) return created.get(key);
     const id = uid();
     if (coll === 'categories') state.categories.push({ id, type: r.type, name: r.name, icon: '🏷️', budget: 0 });
-    else if (coll === 'accounts') state.accounts.push({ id, name: r.name });
     else state[coll].push({ id, name: r.name, icon: LIST_FIELDS.find((f) => f.list === coll)?.icon ?? '🏷️' });
     created.set(key, id);
     return id;
@@ -224,7 +221,6 @@ export function applyImport(state, plan, uid) {
       type: r.type,
       amount: r.amount,
       categoryId: resolve('categories', r.refs.categoryId),
-      accountId: resolve('accounts', r.refs.accountId),
       date: r.date,
       note: r.note,
       comments: r.comments ?? '',
@@ -237,7 +233,7 @@ export function applyImport(state, plan, uid) {
 
 // ---------- Workbooks ----------
 
-const WIDTHS = [12, 10, 12, 22, 18, 18, 16, 16, 34, 44];
+const WIDTHS = [12, 10, 12, 22, 18, 18, 16, 34, 44];
 
 /** Sheets for buildXlsx: Transactions (with dropdowns), Lists and, for the sample, Instructions. */
 export function workbookSheets(state, txns, { sample = false, today = new Date() } = {}) {
@@ -251,7 +247,6 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
     ['Main Category', names(state.mainCategories)],
     ['Shop', names(state.shops)],
     ['Pay Method', names(state.payMethods)],
-    ['Account', names(state.accounts)],
   ];
   const listRows = [listCols.map(([h]) => ({ header: h }))];
   const longest = Math.max(0, ...listCols.map(([, v]) => v.length));
@@ -261,7 +256,7 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
   const rowFor = (t) => [
     { date: t.date }, t.type === 'income' ? 'Income' : 'Expense', { amount: Number(t.amount) || 0 },
     byId(state.categories, t.categoryId), byId(state.mainCategories, t.mainCategoryId), byId(state.shops, t.shopId),
-    byId(state.payMethods, t.payMethodId), byId(state.accounts, t.accountId), t.note ?? '', t.comments ?? '',
+    byId(state.payMethods, t.payMethodId), t.note ?? '', t.comments ?? '',
   ];
 
   let dataRows;
@@ -271,13 +266,12 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     };
     const pick = (list, name) => (list ?? []).find((x) => norm(x.name) === norm(name))?.name ?? list?.[0]?.name ?? '';
-    const acc = state.accounts?.[0]?.name ?? '';
     dataRows = [
       [{ date: day(-2) }, 'Expense', { amount: 42.5 }, pick(expense, 'Groceries'), pick(state.mainCategories, 'Food'),
-        pick(state.shops, 'Supermarket'), pick(state.payMethods, 'Debit Card'), acc, 'Weekly shop', 'Bought extra for the weekend party'],
-      [{ date: day(-1) }, 'Income', { amount: 3600 }, pick(income, 'Salary'), '', '', '', acc, 'Monthly salary'],
+        pick(state.shops, 'Supermarket'), pick(state.payMethods, 'Debit Card'), 'Weekly shop', 'Bought extra for the weekend party'],
+      [{ date: day(-1) }, 'Income', { amount: 3600 }, pick(income, 'Salary'), '', '', '', 'Monthly salary'],
       [{ date: day(0) }, 'Expense', { amount: 38.2 }, pick(expense, 'Fuel'), pick(state.mainCategories, 'Transport'),
-        pick(state.shops, 'Petrol Station'), pick(state.payMethods, 'Credit Card'), acc, ''],
+        pick(state.shops, 'Petrol Station'), pick(state.payMethods, 'Credit Card'), ''],
     ];
   } else {
     dataRows = txns.map(rowFor);
@@ -292,12 +286,11 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
     { sqref: `E2:E${last}`, range: listRange(2), error: newValue },
     { sqref: `F2:F${last}`, range: listRange(3), error: newValue },
     { sqref: `G2:G${last}`, range: listRange(4), error: newValue },
-    { sqref: `H2:H${last}`, range: listRange(5), error: newValue },
   ].filter((v) => v.values || v.range);
 
   const sheets = [
     { name: 'Transactions', freeze: true, widths: WIDTHS, rows: [COLUMNS.map((h) => ({ header: h })), ...dataRows], validations },
-    { name: 'Lists', freeze: true, widths: [22, 14, 18, 18, 16, 16], rows: listRows },
+    { name: 'Lists', freeze: true, widths: [22, 14, 18, 18, 16], rows: listRows },
   ];
   if (sample) {
     const lines = [
@@ -305,7 +298,7 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
       'Date: a date, e.g. 2026-12-31 (cells formatted as dates work best).',
       'Type: Expense or Income. Leave blank for Expense.',
       'Amount: a positive number, without the currency symbol.',
-      'Category, Main Category, Shop, Pay Method and Account: choose from the dropdown, or type a new name. New names are added to the app when you import (you can turn this off in the preview).',
+      'Category, Main Category, Shop and Pay Method: choose from the dropdown, or type a new name. New names are added to the app when you import (you can turn this off in the preview).',
       'Main Category, Shop and Pay Method are only used for expenses.',
       'Note: optional, a short description shown in the list.',
       'Comments: optional, any longer details.',
