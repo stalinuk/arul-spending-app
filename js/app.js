@@ -278,8 +278,8 @@ function filterSelects() {
     </select>
     <select class="filter-select" data-change="cat-filter" aria-label="Filter by category">
       ${opt('*', 'All categories', ui.categoryId === null)}
-      ${cats}
       ${opt('', 'Uncategorized', ui.categoryId === '')}
+      ${cats}
     </select>
   </div>`;
 }
@@ -684,8 +684,8 @@ function defaultMainFor(categoryId) {
 
 function catOptions(selected) {
   const cats = state.categories;
-  return `${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(`${c.icon} ${c.name}`)}</option>`).join('')}
-    <option value="" ${!selected ? 'selected' : ''}>Uncategorized</option>`;
+  return `<option value="" ${!selected ? 'selected' : ''}>Uncategorized</option>
+    ${cats.map((c) => `<option value="${esc(c.id)}" ${c.id === selected ? 'selected' : ''}>${esc(`${c.icon} ${c.name}`)}</option>`).join('')}`;
 }
 
 function defaultDate() {
