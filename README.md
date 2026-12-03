@@ -25,7 +25,7 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   Open them with 📊, or turn your phone sideways on the summary.
 - **Settings**: budget mode (monthly budgets per expense category, scaled to the period), carry over of previous balance,
   hide future transactions, light/dark/auto theme, currency symbol, transaction notes on/off, and chalk or standard summary font.
-- **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (PDF, CSV, Excel, OFX or QFX). PDFs are read on your device with pdf.js; password-protected PDFs ask for the password, which is not saved. Scanned (picture) PDFs cannot be read. When moving a line, **−** / **+** beside the date change its year by one.
+- **Uploaded (bank statements)**: upload a statement downloaded from your bank or card website (PDF, CSV, Excel, OFX or QFX). PDFs are read on your device with pdf.js; password-protected PDFs ask for the password, which is not saved. Scanned (picture) PDFs cannot be read. Lines uploaded before (moved or deleted) are found when the same statement is uploaded again: choose **Ignore** to skip them or **Upload again** to add them back. When moving a line, **−** / **+** beside the date change its year by one.
   Its transactions go to the **Uploaded** screen only. **Delete** removes one; **Move** opens it in the transaction form,
   pre-filled (category, shop and pay method are suggested from what you chose last time for the same merchant, and
   Walmart/Costco are recognised as shops), and **Move to Original Transactions** adds it to your transactions.

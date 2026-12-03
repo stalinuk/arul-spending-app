@@ -1002,7 +1002,8 @@ function copyTx(id) {
 }
 
 function openUploadPreview(fileName, parse) {
-  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: '' };
+  // reupload: lines uploaded before (moved or deleted) are skipped unless the user chooses to upload them again.
+  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: '', reupload: false };
   const show = () => {
     const res = parse(opts);
     if (res.error) {
@@ -1011,11 +1012,15 @@ function openUploadPreview(fileName, parse) {
       return;
     }
     if (opts.negativeIs === undefined && res.negativeIs) opts.negativeIs = res.negativeIs;
-    const { fresh, duplicates } = splitNewUploads(res.items, state.uploads);
+    const split = splitNewUploads(res.items, state.uploads);
+    const { duplicates } = split;
+    // Upload again brings back lines that were moved or deleted, but not ones still waiting on Uploaded.
+    const fresh = opts.reupload ? splitNewUploads(res.items, state.uploads.filter((u) => u.status === 'pending')).fresh : split.fresh;
     const exp = fresh.filter((i) => i.type === 'expense');
     const inc = fresh.filter((i) => i.type === 'income');
     const total = (l) => money(l.reduce((n, i) => n + i.amount, 0));
     const dates = fresh.map((i) => i.date).sort();
+    const them = duplicates === 1 ? 'it' : 'them';
     const plural = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
     const select = (name, label, options, value) => `<label class="field"><span>${label}</span><select name="${name}">
       ${options.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
@@ -1027,20 +1032,23 @@ function openUploadPreview(fileName, parse) {
     ? `<b>${plural(fresh.length, 'transaction')} found:</b> ${exp.length} spent (${total(exp)}), ${inc.length} received (${total(inc)})
           <br><small>${esc(L.formatDateLong(dates[0]))} to ${esc(L.formatDateLong(dates[dates.length - 1]))}</small>`
     : 'No new transactions in this file.'}</li>
-        ${duplicates ? `<li>${plural(duplicates, 'transaction')} already uploaded before will be skipped.</li>` : ''}
         ${res.skipped ? `<li><small>${plural(res.skipped, 'line')} that are not transactions (totals, balances, headings) were ignored.</small></li>` : ''}
       </ul>
+      ${duplicates ? `${select('reupload', `${plural(duplicates, 'transaction')} in this file ${duplicates === 1 ? 'was' : 'were'} uploaded before. What should happen to ${them}?`,
+    [['0', `Ignore: skip ${them}`], ['1', `Upload again: add ${them} to Uploaded`]], opts.reupload ? '1' : '0')}
+        ${opts.reupload ? '<p class="field-hint up-hint">Lines you already moved may now be in your transactions twice: Uploaded marks possible duplicates so you can delete them.</p>' : ''}` : ''}
       ${res.signed ? select('negativeIs', 'In this file, negative amounts are:', [['expense', 'Money spent (most bank accounts)'], ['income', 'Money received (some credit cards)']], opts.negativeIs) : ''}
       ${res.ambiguousDates || opts.dayFirst ? select('dayFirst', `${plural(res.ambiguousDates, 'date')} could be read either way. Dates in this file are:`,
     [['0', 'Month first (MM/DD/YYYY)'], ['1', 'Day first (DD/MM/YYYY)']], opts.dayFirst ? '1' : '0') : ''}
       ${state.payMethods.length ? select('payMethodId', 'Pay method for the spending (optional)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
       <div class="actions">
         <button type="button" class="btn" data-sact="cancel">Cancel</button>
-        <button type="button" class="btn primary" data-sact="go" ${fresh.length ? '' : 'disabled'}>Add ${fresh.length || ''} to Uploaded</button>
+        <button type="button" class="btn primary" data-sact="go" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} to Uploaded` : 'Nothing new to add'}</button>
       </div></div>`, {
       cancel: closeSheet,
       change: (el) => {
         if (el.name === 'dayFirst') opts.dayFirst = el.value === '1';
+        else if (el.name === 'reupload') opts.reupload = el.value === '1';
         else if (el.name in opts) opts[el.name] = el.value;
         show();
       },

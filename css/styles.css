@@ -469,6 +469,7 @@ button:disabled { opacity: .35; cursor: default; }
   line-height: 1;
 }
 .year-btn:active { background: var(--line); }
+.up-hint { margin: -6px 0 12px; }
 .field-hint { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .field input, .field select, .field textarea {
   width: 100%;
