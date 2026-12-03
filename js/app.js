@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   currency: '$',
   showNote: true,
   summaryFont: 'chalk',
+  reportPeriod: null, // null = same as the Spending screen
 };
 
 function defaultState() {
@@ -128,7 +129,7 @@ const ui = {
   editCats: false,
   listView: 'categories',
   showIncome: false,
-  report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$' },
+  report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$', offset: 0 },
   reportAuto: false,
 };
 
@@ -422,9 +423,28 @@ function renderSettings() {
 
 // ---------- Reports ----------
 
+const REPORT_PERIODS = [['weekly', 'Week'], ['monthly', 'Month'], ['quarterly', 'Quarter'], ['yearly', 'Year'], ['all', 'All']];
+const repPeriod = () => state.settings.reportPeriod ?? state.settings.period;
+const repRange = () => L.periodRange(repPeriod(), ui.report.offset);
+
+function openReports(auto = false) {
+  // Start on the same period as the Spending screen when both use the same period type.
+  ui.report.offset = repPeriod() === state.settings.period ? ui.offset : 0;
+  ui.tab = 'reports';
+  ui.reportAuto = auto;
+  render();
+}
+
+function moneyTable(head, rows, foot) {
+  const tr = (cells, tag = 'td') => `<tr>${cells.map((c, i) => `<${tag}${i ? ' class="num"' : ''}>${c}</${tag}>`).join('')}</tr>`;
+  return `<div class="table-wrap"><table class="rep-table"><thead>${tr(head, 'th')}</thead><tbody>${rows.map((r) => tr(r)).join('')}</tbody>
+    ${foot.length ? `<tfoot>${foot.map((r) => tr(r, 'th')).join('')}</tfoot>` : ''}</table></div>`;
+}
+
 function renderReports() {
   const rep = ui.report;
-  const txns = periodTxns();
+  const period = repPeriod();
+  const txns = L.visibleTransactions(state.transactions, repRange(), { hideFuture: state.settings.hideFuture });
   let body;
   if (rep.mode === 'categories') {
     const sum = L.summarize(txns, state.categories);
@@ -455,10 +475,29 @@ function renderReports() {
         </div>
       </div>
       ${!items.length ? '<p class="empty">No data for this period.</p>' : rep.chart === 'bar'
-    ? `${legend(items)}${barChart(items, fmt)}` : pieChart(items, fmt)}`;
+    ? `${legend(items)}${barChart(items, fmt)}${moneyTable(
+      [grouped ? LISTS[rep.group].one : 'Category', 'Amount', '%'],
+      list.map((c) => [esc(c.name), money(c.amount), `${total ? ((c.amount / total) * 100).toFixed(1) : '0.0'}%`]),
+      [['Total', money(total), '100%']],
+    )}` : pieChart(items, fmt)}`;
   } else {
-    const flow = L.cashFlow(txns, range(), state.settings.period);
+    const flow = L.cashFlow(txns, repRange(), period);
     const sum = L.summarize(txns, state.categories);
+    const byMonth = period === 'yearly' || period === 'quarterly';
+    const firstCol = { all: 'Year', yearly: 'Month', quarterly: 'Month' }[period] ?? 'Day';
+    // Days with nothing recorded are left out of the table; months and years are always listed.
+    const shown = byMonth || period === 'all' ? flow : flow.filter((b) => b.income || b.expense);
+    const net = (i, e) => `<span class="${i - e < 0 ? 'neg' : 'pos'}">${money(i - e, { sign: true })}</span>`;
+    const rowLabel = (b) => (period === 'monthly' ? `${b.label} ${esc(repRange().label.split(' ')[0].slice(0, 3))}` : esc(b.label));
+    const foot = [['Total', money(sum.income), money(sum.expense), net(sum.income, sum.expense)]];
+    if (byMonth) {
+      // Average over months that have started (so the current year is not diluted by future months).
+      const thisMonth = L.toISO(new Date()).slice(0, 7);
+      const months = flow.filter((b) => b.key <= thisMonth).length || flow.length;
+      foot.push(['Avg / month', money(sum.income / months), money(sum.expense / months), net(sum.income / months, sum.expense / months)]);
+    }
+    const table = shown.length ? moneyTable([firstCol, 'Income', 'Expense', 'Net'],
+      shown.map((b) => [rowLabel(b), money(b.income), money(b.expense), net(b.income, b.expense)]), foot) : '';
     body = `
       <div class="legend"><span><i style="background:var(--green)"></i>Income</span><span><i style="background:var(--red)"></i>Expense</span></div>
       ${flow.some((b) => b.income || b.expense) ? flowChart(flow) : '<p class="empty">No data for this period.</p>'}
@@ -466,16 +505,25 @@ function renderReports() {
         <span>Income <b class="pos">${money(sum.income)}</b></span>
         <span>Expense <b class="neg">${money(sum.expense)}</b></span>
         <span>Net <b>${money(sum.balance, { sign: true })}</b></span>
-      </div>`;
+      </div>
+      ${flow.some((b) => b.income || b.expense) ? table : ''}`;
   }
   return `
   <header class="bar">
     <button class="link" data-act="back">‹ Back</button>
-    ${periodButton()}
+    <h1 class="title">${esc(repRange().label)}</h1>
     <span></span>
   </header>
   <div class="report" data-swipe>
-    ${arrows()}
+    <div class="subbar center">
+      <div class="seg period-seg" role="tablist" aria-label="Report period">
+        ${REPORT_PERIODS.map(([v, label]) => `<button role="tab" class="${period === v ? 'on' : ''}" aria-selected="${period === v}" data-act="rep-period" data-v="${v}">${label}</button>`).join('')}
+      </div>
+    </div>
+    ${period === 'all' ? '' : `<div class="arrows">
+      <button class="arrow" data-act="prev" aria-label="Previous period">‹</button>
+      <button class="arrow" data-act="next" aria-label="Next period">›</button>
+    </div>`}
     <div class="subbar center">
       <div class="seg">
         <button class="${rep.mode === 'categories' ? 'on' : ''}" data-act="rep" data-k="mode" data-v="categories">Categories</button>
@@ -1047,7 +1095,7 @@ function openHelp() {
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction. Tap any transaction to edit or delete it.</li>
-      <li><b>Reports</b> (📊, or turn your phone sideways) show charts by category and cash flow over time.</li>
+      <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give expense categories a monthly budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
     </ul>
@@ -1130,10 +1178,16 @@ function loadSample() {
 const actions = {
   'pick-period': () => openChoices('Time Period', Object.entries(PERIOD_LABELS).map(([value, label]) => ({ value, label })),
     state.settings.period, (v) => { state.settings.period = v; ui.offset = 0; save(); render(); }),
-  prev: () => { ui.offset -= 1; render(); },
-  next: () => { ui.offset += 1; render(); },
+  prev: () => { shiftPeriod(-1); },
+  next: () => { shiftPeriod(1); },
+  'rep-period': (el) => {
+    if (repPeriod() === el.dataset.v) return;
+    state.settings.reportPeriod = el.dataset.v;
+    ui.report.offset = 0;
+    save(); render();
+  },
   help: openHelp,
-  reports: () => { ui.tab = 'reports'; render(); },
+  reports: () => openReports(),
   back: () => { ui.tab = 'spending'; ui.reportAuto = false; render(); },
   rep: (el) => { ui.report[el.dataset.k] = el.dataset.v; render(); },
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
@@ -1262,18 +1316,29 @@ document.addEventListener('touchstart', (e) => {
   touch = e.target.closest('[data-swipe]') && !e.target.closest('.chart-scroll')
     ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
 }, { passive: true });
+function shiftPeriod(step) {
+  if (ui.tab === 'reports') {
+    if (repPeriod() === 'all') return;
+    ui.report.offset += step;
+  } else {
+    if (state.settings.period === 'all') return;
+    ui.offset += step;
+  }
+  render();
+}
+
 document.addEventListener('touchend', (e) => {
-  if (!touch || state.settings.period === 'all') return;
+  if (!touch) return;
   const dx = e.changedTouches[0].clientX - touch.x;
   const dy = e.changedTouches[0].clientY - touch.y;
   touch = null;
-  if (Math.abs(dx) > 60 && Math.abs(dy) < 40) { ui.offset += dx < 0 ? 1 : -1; render(); }
+  if (Math.abs(dx) > 60 && Math.abs(dy) < 40) shiftPeriod(dx < 0 ? 1 : -1);
 });
 
 // Turning a phone sideways on the summary opens reports, like a landscape view.
 const landscape = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
 landscape.addEventListener('change', () => {
-  if (landscape.matches && ui.tab === 'spending' && !sheet.open) { ui.tab = 'reports'; ui.reportAuto = true; render(); }
+  if (landscape.matches && ui.tab === 'spending' && !sheet.open) openReports(true);
   else if (!landscape.matches && ui.reportAuto) { ui.tab = 'spending'; ui.reportAuto = false; render(); }
 });
 
