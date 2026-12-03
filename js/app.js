@@ -6,7 +6,7 @@ import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
 import { isOFX, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
-import { applyRuleImport, planRuleImport, RULE_LIST_LABELS, rulesSheets } from './rules.js';
+import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -709,7 +709,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   // A new transaction starts with the first category (what the dropdown shows) and that category's default main category.
   if (!tx && !t.categoryId && !opts.draft && state.categories.length) t.categoryId = state.categories[0].id;
   if (!tx && t.categoryId && !t.mainCategoryId) t.mainCategoryId = defaultMainFor(t.categoryId);
-  let lastRule = L.findRule(state.rules, t.note)?.id ?? null; // apply a rule only when the matching rule changes
+  const firstMatch = L.matchRule(state.rules, t.note);
+  let lastRule = firstMatch?.rule.id ?? null; // apply a rule only when the matching rule changes
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   openSheet(`
@@ -720,7 +721,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
       <label><input type="radio" name="type" value="income" ${t.type === 'income' ? 'checked' : ''}><span>Income</span></label>
     </div>
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off" ${tx || opts.draft ? '' : 'autofocus'}>
-      <small class="field-hint rule-hint" aria-live="polite">${lastRule ? esc(`Filled in by the rule “${L.findRule(state.rules, t.note).text}”`) : ''}</small></label>
+      <small class="field-hint rule-hint" aria-live="polite">${firstMatch ? esc(`Filled in by the rule for “${firstMatch.text}”`) : ''}</small></label>
     <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
       <input name="amount" type="number" inputmode="decimal" step="0.01" min="0.01" required value="${esc(t.amount)}"></label>
     <label class="field"><span>Category</span><select name="categoryId">${catOptions(t.categoryId)}</select></label>
@@ -746,8 +747,9 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     cancel: closeSheet,
     input: (el) => {
       if (el.name !== 'note') return;
-      const rule = L.findRule(state.rules, el.value);
-      $('#tx-form .rule-hint').textContent = rule ? `Filled in by the rule “${rule.text}”` : '';
+      const match = L.matchRule(state.rules, el.value);
+      const rule = match?.rule;
+      $('#tx-form .rule-hint').textContent = match ? `Filled in by the rule for “${match.text}”` : '';
       if ((rule?.id ?? null) === lastRule) return;
       lastRule = rule?.id ?? null;
       if (rule) applyRule($('#tx-form'), rule);
@@ -1058,14 +1060,15 @@ function renderRules() {
   </header>
   <p class="page-text">When a note contains a rule's text, its values are filled in: while you type a note, and when you
     <b>Move</b> an uploaded statement line. Capital letters don't matter. If more than one rule matches, the longest
-    text wins, so “Costco Gas” beats “Costco”. You can still change the values before saving.</p>
+    text wins, so “Costco Gas” beats “Costco”. You can still change the values before saving.
+    One rule can hold several texts separated by commas, e.g. <b>Moto, QT, Exxon, Costco Gas</b>.</p>
   <div class="rules-tools">
     <button class="btn small" data-act="rules-import">Import</button>
     <button class="btn small" data-act="rules-export" ${rules.length ? '' : 'disabled'}>Export (Excel)</button>
   </div>
   <ul class="list">${rules.length ? rules.map((r) => `<li class="rule-row">
     <button class="row-main" data-act="rule-edit" data-id="${esc(r.id)}" aria-label="Edit the rule for ${esc(r.text)}">
-      <span class="row-title">“${esc(r.text)}”</span><span class="row-sub">${esc(ruleSummary(r))}</span></button>
+      <span class="row-title">${esc(quoteTexts(r.text))}</span><span class="row-sub">${esc(ruleSummary(r))}</span></button>
     <button class="mini danger" data-act="rule-del" data-id="${esc(r.id)}" aria-label="Delete the rule for ${esc(r.text)}">✕</button>
   </li>`).join('') : `<li class="empty up-empty">
     <p><b>No rules yet</b></p>
@@ -1082,7 +1085,7 @@ function showRules() {
 
 function deleteRule(id) {
   const r = state.rules.find((x) => x.id === id);
-  if (!r || !confirm(`Delete the rule for “${r.text}”?`)) return;
+  if (!r || !confirm(`Delete the rule for ${quoteTexts(r.text)}?`)) return;
   state.rules = state.rules.filter((x) => x.id !== r.id);
   save(); render(); toast('Rule deleted');
 }
@@ -1110,6 +1113,7 @@ $('#rules-file').addEventListener('change', async (e) => {
     plan.add.length && `<li><b>${plan.add.length}</b> new rule${plan.add.length === 1 ? '' : 's'}</li>`,
     plan.update.length && `<li><b>${plan.update.length}</b> existing rule${plan.update.length === 1 ? '' : 's'} updated (same text)</li>`,
     plan.unchanged && `<li>${plan.unchanged} already the same: left as they are</li>`,
+    plan.combined && `<li>${plan.combined} rule${plan.combined === 1 ? '' : 's'} combined into others (same texts)</li>`,
     plan.skipped && `<li>${plan.skipped} row${plan.skipped === 1 ? '' : 's'} skipped (no text, or nothing to fill in)</li>`,
     ...Object.entries(plan.newItems).map(([list, names]) => `<li>New ${esc(RULE_LIST_LABELS[list])}: ${esc(names.join(', '))}</li>`),
   ].filter(Boolean);
@@ -1134,7 +1138,8 @@ function openRuleForm(rule) {
     </select>${hint ? `<small class="field-hint">${hint}</small>` : ''}</label>`;
   openSheet(`<form class="form" id="rule-form" autocomplete="off"><h2>${rule ? 'Edit' : 'New'} Note Rule</h2>
     <label class="field"><span>When the note contains</span>
-      <input name="text" maxlength="60" required value="${esc(rule?.text ?? '')}" placeholder="e.g. Costco Whse" ${rule ? '' : 'autofocus'}></label>
+      <input name="text" maxlength="300" required value="${esc(rule?.text ?? '')}" placeholder="e.g. Costco Whse" ${rule ? '' : 'autofocus'}>
+      <small class="field-hint">For several texts, separate them with commas: Moto, QT, Exxon, Costco Gas</small></label>
     ${select('categoryId', 'Category', state.categories, rule?.categoryId)}
     ${select('mainCategoryId', 'Main Category', state.mainCategories, rule?.mainCategoryId, 'Left as Don\'t change, the category\'s default main category is used.')}
     ${select('shopId', 'Shop', state.shops, rule?.shopId)}
@@ -1146,17 +1151,22 @@ function openRuleForm(rule) {
     back: closeSheet,
     submit: (form) => {
       const fd = new FormData(form);
-      const text = String(fd.get('text') || '').replace(/\s+/g, ' ').trim();
-      if (!text) return toast('Enter the text to look for');
-      const clash = state.rules.find((r) => r.id !== rule?.id && r.text.toLowerCase() === text.toLowerCase());
-      if (clash) return toast(`There is already a rule for “${clash.text}”`);
-      const rec = { text };
+      const texts = L.ruleTexts(fd.get('text'));
+      if (!texts.length) return toast('Enter the text to look for');
+      const rec = { text: texts.join(', ') };
       for (const k of ['categoryId', 'mainCategoryId', 'shopId', 'payMethodId']) rec[k] = String(fd.get(k) || '') || null;
       if (!rec.categoryId && !rec.mainCategoryId && !rec.shopId && !rec.payMethodId) return toast('Choose at least one value to fill in');
-      const live = rule && state.rules.find((r) => r.id === rule.id);
+      // Texts already in other rules move into this one: that is how rules are combined.
+      const id = rule?.id ?? L.uid();
+      const res = L.absorbRules(state.rules, id, texts);
+      const others = [...res.removed, ...res.trimmed];
+      if (others.length && !confirm(`Combine? ${others.map((r) => quoteTexts(r.text)).join('; ')} ${others.length === 1 ? 'is a separate rule' : 'are separate rules'} with some of these texts. They move into this rule${res.removed.length ? `, and ${res.removed.length === 1 ? 'that rule is' : `${res.removed.length} rules are`} deleted` : ''}.`)) return;
+      state.rules = res.rules;
+      const live = state.rules.find((r) => r.id === id);
       if (live) Object.assign(live, rec);
-      else state.rules.push({ id: L.uid(), ...rec });
-      closeSheet(); save(); render(); toast('Rule saved');
+      else state.rules.push({ id, ...rec });
+      closeSheet(); save(); render();
+      toast(res.removed.length ? `Rule saved: ${res.removed.length} combined into it` : 'Rule saved');
     },
   });
 }
@@ -1483,7 +1493,7 @@ function openHelp() {
       <li>Tap a category on the summary to see its transactions.</li>
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
-      <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. Rules can be exported to Excel and imported from Excel or CSV.</li>
+      <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>

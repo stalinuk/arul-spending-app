@@ -63,3 +63,17 @@ test('rule files without the needed columns are refused', () => {
   const sameTwice = planRuleImport(parseCSV('Note contains,Shop\nAmazon,Online\namazon,Amazon'), state());
   assert.deepEqual(sameTwice.add.map((a) => [a.text, a.values.shopId.name]), [['amazon', 'Amazon']]); // last row wins
 });
+
+test('importing a row with several texts combines the separate rules for them', () => {
+  const s = state();
+  s.rules.push({ id: 'r3', text: 'MOTO', categoryId: 'fuel', mainCategoryId: null, shopId: null, payMethodId: 'cc' },
+    { id: 'r4', text: 'QT', categoryId: 'fuel', mainCategoryId: null, shopId: null, payMethodId: 'cc' });
+  const plan = planRuleImport(parseCSV('Note contains,Category,Pay Method\n"costco gas, Moto, QT, Exxon",Fuel,Credit Card'), s);
+  assert.deepEqual([plan.add.length, plan.update.length, plan.combined], [0, 1, 2]);
+  assert.equal(plan.update[0].id, 'r2'); // an existing rule is kept and takes in the others
+  applyRuleImport(s, plan, uid);
+  assert.deepEqual(s.rules.map((r) => [r.id, r.text]), [['r1', 'Costco Whse'], ['r2', 'costco gas, Moto, QT, Exxon']]);
+  assert.equal(s.rules[1].shopId, null); // the file's values replace the old ones
+  const again = planRuleImport(rulesTable(s), s);
+  assert.deepEqual([again.add.length, again.update.length, again.unchanged, again.combined], [0, 0, 2, 0]);
+});

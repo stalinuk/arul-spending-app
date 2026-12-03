@@ -50,20 +50,55 @@ export function mergeSameNameCategories(state) {
 
 const fold = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** A rule's texts: "Moto, QT,  exxon" -> ['Moto', 'QT', 'exxon'], tidied, without repeats (ignoring capitals). */
+export function ruleTexts(text) {
+  const seen = new Set();
+  const out = [];
+  for (const part of String(text ?? '').split(',')) {
+    const t = part.replace(/\s+/g, ' ').trim();
+    if (t && !seen.has(fold(t))) { seen.add(fold(t)); out.push(t); }
+  }
+  return out;
+}
+
 /**
- * Note rules: { text, categoryId, mainCategoryId, shopId, payMethodId }. Returns the rule whose text
- * appears in `note`, ignoring capitals and extra spaces. The longest text wins, so "costco gas" beats "costco".
+ * Note rules: { text, categoryId, mainCategoryId, shopId, payMethodId }, where text may hold several texts
+ * separated by commas. Returns { rule, text } for the text that appears in `note`, ignoring capitals and extra
+ * spaces, or null. The longest matching text wins, so "costco gas" beats "costco".
  */
-export function findRule(rules, note) {
-  const text = fold(note);
-  if (!text) return null;
+export function matchRule(rules, note) {
+  const hay = fold(note);
+  if (!hay) return null;
   let best = null;
   let bestLen = 0;
-  for (const r of rules ?? []) {
-    const t = fold(r.text);
-    if (t && t.length > bestLen && text.includes(t)) { best = r; bestLen = t.length; }
+  for (const rule of rules ?? []) {
+    for (const text of ruleTexts(rule.text)) {
+      const t = fold(text);
+      if (t.length > bestLen && hay.includes(t)) { best = { rule, text }; bestLen = t.length; }
+    }
   }
   return best;
+}
+
+export const findRule = (rules, note) => matchRule(rules, note)?.rule ?? null;
+
+/**
+ * Takes `texts` out of every rule except the one with id `keepId`, to combine them into that rule.
+ * Rules left with no text are dropped. Returns { rules, removed, trimmed } (removed/trimmed: the rules before the change).
+ */
+export function absorbRules(rules, keepId, texts) {
+  const take = new Set(texts.map(fold));
+  const out = [];
+  const removed = [];
+  const trimmed = [];
+  for (const r of rules ?? []) {
+    const all = ruleTexts(r.text);
+    const left = all.filter((t) => !take.has(fold(t)));
+    if (r.id === keepId || left.length === all.length) out.push(r);
+    else if (!left.length) removed.push(r);
+    else { trimmed.push(r); out.push({ ...r, text: left.join(', ') }); }
+  }
+  return { rules: out, removed, trimmed };
 }
 
 export function uid() {

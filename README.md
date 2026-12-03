@@ -23,6 +23,8 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   category, main category, shop and pay method: as you type the note, and when moving an uploaded statement line.
   The longest matching text wins ("Costco Gas" over "Costco"). Rules have their own screen, and can be exported to
   Excel and imported from Excel or CSV (columns: Note contains, Category, Main Category, Shop, Pay Method).
+  One rule can hold several texts separated by commas ("Moto, QT, Exxon, Costco Gas"); saving or importing such a
+  rule combines the separate rules for those texts into it.
 - **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time,
   each with a table. Reports have their own Week / Month / Quarter / Year / All switch (remembered, separate from the

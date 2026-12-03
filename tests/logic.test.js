@@ -150,3 +150,19 @@ test('findRule ignores capitals and prefers the longest matching text', () => {
   assert.equal(L.findRule(rules, ''), null);
   assert.equal(L.findRule(undefined, 'Costco'), null);
 });
+
+test('a rule can hold several texts separated by commas', () => {
+  assert.deepEqual(L.ruleTexts(' Moto, QT,,  exxon , moto '), ['Moto', 'QT', 'exxon']);
+  const rules = [{ id: 'fuel', text: 'Moto, QT, Exxon, Costco Gas' }, { id: 'c', text: 'Costco' }];
+  assert.deepEqual(L.matchRule(rules, 'EXXONMOBIL 4471'), { rule: rules[0], text: 'Exxon' });
+  assert.equal(L.findRule(rules, 'COSTCO GAS #12').id, 'fuel');
+  assert.equal(L.findRule(rules, 'COSTCO WHSE').id, 'c');
+});
+
+test('absorbRules moves texts into one rule and drops rules left empty', () => {
+  const rules = [{ id: 'a', text: 'Moto' }, { id: 'b', text: 'QT, Shell' }, { id: 'keep', text: 'Costco Gas' }, { id: 'z', text: 'Target' }];
+  const res = L.absorbRules(rules, 'keep', ['costco gas', 'MOTO', 'qt']);
+  assert.deepEqual(res.rules.map((r) => [r.id, r.text]), [['b', 'Shell'], ['keep', 'Costco Gas'], ['z', 'Target']]);
+  assert.deepEqual(res.removed.map((r) => r.id), ['a']);
+  assert.deepEqual(res.trimmed.map((r) => r.id), ['b']);
+});

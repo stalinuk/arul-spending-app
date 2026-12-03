@@ -1,6 +1,8 @@
 // Note rules import / export (Excel or CSV). Pure functions: no DOM, so everything here is unit tested.
 // Values are written as names (category, main category, shop, pay method), so a file can be edited by hand
-// and moved between devices; the ids stay inside the app.
+// and moved between devices; the ids stay inside the app. One rule can hold several texts: "Moto, QT, Exxon".
+
+import { absorbRules, ruleTexts } from './logic.js';
 
 export const RULE_COLUMNS = ['Note contains', 'Category', 'Main Category', 'Shop', 'Pay Method'];
 
@@ -17,6 +19,7 @@ export const RULE_LIST_LABELS = { categories: 'Categories', mainCategories: 'Mai
 
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const tidy = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
+export const quoteTexts = (text) => ruleTexts(text).map((t) => `“${t}”`).join(', ');
 
 /** Rows for a CSV file or spreadsheet: a header row, then one row per rule, sorted by text. */
 export function rulesTable(state) {
@@ -45,9 +48,10 @@ export function rulesSheets(state) {
 }
 
 /**
- * Works out what importing these rows would do. A rule whose text is already in the app (ignoring capitals)
- * is updated, others are added. Names not in the app's lists are created on import.
- * Returns { error } or { add, update, unchanged, skipped, newItems: { list: [names] } }.
+ * Works out what importing these rows would do. A row sharing a text with a rule in the app (ignoring capitals)
+ * updates that rule, others are added; other rules holding the same texts give them up (and are deleted if left
+ * with none), which is how rules get combined. Names not in the app's lists are created on import.
+ * Returns { error } or { add, update, unchanged, combined, skipped, newItems: { list: [names] } }.
  */
 export function planRuleImport(rows, state) {
   let headIdx = -1;
@@ -67,11 +71,10 @@ export function planRuleImport(rows, state) {
 
   const byName = Object.fromEntries(FIELDS.map((f) => [f.list, new Map((state[f.list] ?? []).map((x) => [norm(x.name), x.id]))]));
   const newItems = Object.fromEntries(FIELDS.map((f) => [f.list, new Map()]));
-  const existing = new Map((state.rules ?? []).map((r) => [norm(r.text), r]));
   const seen = new Map();
   let skipped = 0;
   for (const row of rows.slice(headIdx + 1)) {
-    const text = tidy(row?.[map.text]);
+    const text = ruleTexts(row?.[map.text]).join(', ');
     const values = {};
     for (const f of FIELDS) {
       const name = map[f.field] == null ? '' : tidy(row[map[f.field]]);
@@ -88,16 +91,21 @@ export function planRuleImport(rows, state) {
   }
   const add = [];
   const update = [];
+  const combined = new Set();
   let unchanged = 0;
-  for (const [key, item] of seen) {
-    const old = existing.get(key);
-    if (!old) { add.push(item); continue; }
-    const same = old.text === item.text && FIELDS.every((f) => (old[f.field] ?? null) === (item.values[f.field]?.id ?? null));
+  for (const item of seen.values()) {
+    const mine = new Set(ruleTexts(item.text).map(norm));
+    const overlap = (state.rules ?? []).filter((r) => ruleTexts(r.text).some((t) => mine.has(norm(t))));
+    if (!overlap.length) { add.push(item); continue; }
+    const old = overlap.find((r) => norm(r.text) === norm(item.text)) ?? overlap[0];
+    overlap.filter((r) => r !== old).forEach((r) => combined.add(r.id));
+    const same = overlap.length === 1 && old.text === item.text
+      && FIELDS.every((f) => (old[f.field] ?? null) === (item.values[f.field]?.id ?? null));
     if (same) unchanged++;
     else update.push({ ...item, id: old.id });
   }
   return {
-    add, update, unchanged, skipped,
+    add, update, unchanged, combined: combined.size, skipped,
     newItems: Object.fromEntries(FIELDS.map((f) => [f.list, [...newItems[f.list].values()]]).filter(([, v]) => v.length)),
   };
 }
@@ -117,10 +125,15 @@ export function applyRuleImport(state, plan, uid) {
     return created.get(key);
   };
   const record = (item) => ({ text: item.text, ...Object.fromEntries(FIELDS.map((f) => [f.field, resolve(f, item.values[f.field])])) });
+  const absorb = (id, item) => { state.rules = absorbRules(state.rules, id, ruleTexts(item.text)).rules; };
   for (const item of plan.update) {
     const r = state.rules.find((x) => x.id === item.id);
-    if (r) Object.assign(r, record(item));
+    if (r) { Object.assign(r, record(item)); absorb(r.id, item); }
   }
-  for (const item of plan.add) state.rules.push({ id: uid(), ...record(item) });
+  for (const item of plan.add) {
+    const id = uid();
+    state.rules.push({ id, ...record(item) });
+    absorb(id, item);
+  }
   return plan.add.length + plan.update.length;
 }
