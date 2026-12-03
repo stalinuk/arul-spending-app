@@ -232,7 +232,7 @@ export function statementFromPdf(pages, { dayFirst = false, negativeIs, today = 
       amountTok = money.length >= 2 ? money[money.length - 2] : money[0];
       balTok = money.length >= 2 ? money[money.length - 1] : null;
     }
-    if (!amountTok.value) { skipped++; continue; }
+    if (!Number.isFinite(amountTok.value)) { skipped++; continue; }
 
     let type = null;
     let how = null;

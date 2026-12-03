@@ -160,9 +160,9 @@ export function planImport(rows, state, options = {}) {
     const amountRaw = parseAmount(get(row, 'amount'));
     if (!d) { errors.push(`Row ${rowNo}: date "${text(get(row, 'date'))}" not recognised`); continue; }
     if (!type) { errors.push(`Row ${rowNo}: type "${text(get(row, 'type'))}" should be Expense or Income`); continue; }
-    if (!Number.isFinite(amountRaw) || amountRaw === 0) { errors.push(`Row ${rowNo}: amount "${text(get(row, 'amount'))}" is missing or not a number`); continue; }
+    if (!Number.isFinite(amountRaw)) { errors.push(`Row ${rowNo}: amount "${text(get(row, 'amount'))}" is missing or not a number`); continue; }
     if (d.ambiguous) ambiguousDates++;
-    const amount = Math.round(Math.abs(amountRaw) * 100) / 100;
+    const amount = Math.round(amountRaw * 100) / 100; // negative (e.g. a refund) and zero are kept as they are
     const category = text(get(row, 'category'));
     const note = text(get(row, 'note'));
     const comments = text(get(row, 'comments'));
@@ -297,7 +297,7 @@ export function workbookSheets(state, txns, { sample = false, today = new Date()
       'Add one row per transaction on the Transactions sheet. Keep the header row; you can delete the example rows.',
       'Date: a date, e.g. 2026-12-31 (cells formatted as dates work best).',
       'Type: Expense or Income. Leave blank for Expense.',
-      'Amount: a positive number, without the currency symbol.',
+      'Amount: a number, without the currency symbol. Zero and negative amounts (e.g. a refund as -20) are kept as they are.',
       'Category, Main Category, Shop and Pay Method: choose from the dropdown, or type a new name. New names are added to the app when you import (you can turn this off in the preview).',
       'Main Category, Shop and Pay Method are only used for expenses.',
       'Note: optional, a short description shown in the list.',

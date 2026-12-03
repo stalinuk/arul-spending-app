@@ -75,9 +75,9 @@ export function statementFromRows(rows, { dayFirst = false, negativeIs } = {}) {
     } else {
       const debit = parseAmount(get(row, 'debit'));
       const credit = parseAmount(get(row, 'credit'));
-      if (Number.isFinite(debit) && debit !== 0) { amount = Math.abs(debit); fixedType = 'expense'; } else if (Number.isFinite(credit) && credit !== 0) { amount = Math.abs(credit); fixedType = 'income'; }
+      if (Number.isFinite(debit) && debit !== 0) { amount = Math.abs(debit); fixedType = 'expense'; } else if (Number.isFinite(credit) && credit !== 0) { amount = Math.abs(credit); fixedType = 'income'; } else if (Number.isFinite(debit) || Number.isFinite(credit)) { amount = 0; fixedType = Number.isFinite(debit) ? 'expense' : 'income'; }
     }
-    if (!d || !Number.isFinite(amount) || amount === 0) { skipped++; continue; }
+    if (!d || !Number.isFinite(amount)) { skipped++; continue; }
     if (d.ambiguous) ambiguousDates++;
     raw.push({
       row: i + 1, date: d.iso, amount, fixedType,
@@ -104,6 +104,7 @@ export function statementFromRows(rows, { dayFirst = false, negativeIs } = {}) {
     if (!type) {
       if (neg === 0 && typeFromWord(r.typeWord)) type = typeFromWord(r.typeWord); // unsigned amounts with a Debit/Credit column
       else if (r.amount < 0) type = signIs;
+      else if (r.amount === 0) type = typeFromWord(r.typeWord) ?? 'expense'; // $0.00: no sign to go by
       else type = signIs === 'expense' ? 'income' : 'expense';
     }
     return { row: r.row, date: r.date, amount: round2(Math.abs(r.amount)), type, description: r.description, bankCategory: r.bankCategory };
@@ -123,14 +124,14 @@ export function parseOFX(text) {
     const tag = (name) => decode((body.match(new RegExp(`<${name}>([^<\\r\\n]*)`, 'i'))?.[1] ?? '').trim());
     const dm = tag('DTPOSTED').match(/^(\d{4})(\d{2})(\d{2})/) || tag('DTUSER').match(/^(\d{4})(\d{2})(\d{2})/);
     const amount = parseFloat(tag('TRNAMT').replace(',', '.'));
-    if (!dm || !Number.isFinite(amount) || amount === 0) { skipped++; return; }
+    if (!dm || !Number.isFinite(amount)) { skipped++; return; }
     const name = tag('NAME');
     const memo = tag('MEMO');
     items.push({
       row: i + 1,
       date: `${dm[1]}-${dm[2]}-${dm[3]}`,
       amount: round2(Math.abs(amount)),
-      type: amount < 0 ? 'expense' : 'income',
+      type: amount <= 0 ? 'expense' : 'income',
       description: (name && memo && !memo.toLowerCase().includes(name.toLowerCase()) ? `${name} ${memo}` : name || memo).replace(/\s+/g, ' ').trim(),
       bankCategory: '',
     });

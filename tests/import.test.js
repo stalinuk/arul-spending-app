@@ -80,12 +80,12 @@ test('planImport matches columns and names, flags problems and duplicates', () =
     'Row 9: date "someday" not recognised',
   ]);
   assert.equal(plan.ambiguousDates, 1);
-  assert.deepEqual(plan.totals, { expense: 122.5, income: 3600, expenseCount: 2, incomeCount: 1 });
+  assert.deepEqual(plan.totals, { expense: -37.5, income: 3600, expenseCount: 2, incomeCount: 1 }); // the -80 vet bill keeps its sign
   assert.deepEqual(plan.dateRange, ['2026-12-01', '2026-12-31']);
   const [shop, pay, vet] = plan.rows;
   assert.deepEqual(shop.refs, { categoryId: { id: 'c1' }, mainCategoryId: { id: 'm1' }, shopId: { id: 's1' }, payMethodId: { id: 'p1' } });
   assert.deepEqual(pay.refs.shopId, { name: 'Ignored shop' }); // income can have a shop too
-  assert.equal(vet.amount, 80);
+  assert.equal(vet.amount, -80);
   assert.equal(vet.date, '2026-12-03');
   assert.deepEqual(plan.newItems.categories, [{ name: 'Pets' }]);
   // categories are shared: income can use any of them
@@ -214,4 +214,16 @@ test('applyImport fills the main category from the category default when the fil
   const [exp, inc] = s.transactions.slice(-2);
   assert.equal(exp.mainCategoryId, 'm1');
   assert.equal(inc.mainCategoryId, 'm1'); // income gets the default too
+});
+
+test('import keeps zero and negative amounts as they are', () => {
+  const plan = planImport([
+    ['Date', 'Type', 'Amount', 'Category'],
+    ['2026-12-01', 'Expense', '-20.00', 'Groceries'],
+    ['2026-12-02', 'Expense', 0, 'Fuel'],
+    ['2026-12-03', 'Income', '(15.50)', 'Salary'],
+    ['2026-12-04', 'Expense', 'abc', 'Fuel'],
+  ], state());
+  assert.deepEqual(plan.rows.map((r) => [r.type, r.amount]), [['expense', -20], ['expense', 0], ['income', -15.5]]);
+  assert.deepEqual(plan.errors, ['Row 5: amount "abc" is missing or not a number']);
 });

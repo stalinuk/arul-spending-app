@@ -169,3 +169,13 @@ test('suggestDraft applies the best Note rule over other suggestions', () => {
   const refund = suggestDraft({ type: 'income', amount: 5, date: '2026-12-01', description: 'COSTCO WHSE REFUND' }, s);
   assert.deepEqual([refund.categoryId, refund.mainCategoryId, refund.shopId], ['shop', 'home', 'costco']); // income gets the lists too
 });
+
+test('statement uploads keep $0.00 lines', () => {
+  const csv = 'Date,Description,Amount\n12/01/2026,COFFEE,-4.50\n12/02/2026,CARD CHECK,0.00\n12/03/2026,REFUND,10.00';
+  const res = statementFromRows(parseCSV(csv));
+  assert.deepEqual(res.items.map((i) => [i.description, i.type, i.amount]), [['COFFEE', 'expense', 4.5], ['CARD CHECK', 'expense', 0], ['REFUND', 'income', 10]]);
+  const dc = statementFromRows(parseCSV('Date,Description,Debit,Credit\n12/01/2026,FEE WAIVED,0.00,\n12/02/2026,SHOP,5.00,'));
+  assert.deepEqual(dc.items.map((i) => [i.type, i.amount]), [['expense', 0], ['expense', 5]]);
+  const ofx = parseOFX('<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>0.00<NAME>ZERO</STMTTRN></OFX>');
+  assert.deepEqual(ofx.items.map((i) => [i.type, i.amount]), [['expense', 0]]);
+});

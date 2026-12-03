@@ -95,7 +95,7 @@ test('encryptJSON round-trips and rejects a wrong key', async () => {
   assert.equal(await deriveDataKey(' USER ', 'pw', salt, 1000), key);
   const big = { items: Array.from({ length: 5000 }, (_, i) => ({ i, note: `€ note ${i}` })) };
   const enc = await encryptJSON(big, key);
-  assert.ok(!enc.data.includes('note'));
+  assert.ok(!enc.data.includes('"note"')); // no plain JSON (letters like "note" can turn up in random base64)
   assert.deepEqual(await decryptJSON(enc, key), big);
   await assert.rejects(decryptJSON(enc, other));
 });
