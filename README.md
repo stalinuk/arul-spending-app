@@ -26,6 +26,8 @@ No server: data stays on your device. The app opens behind a sign-in screen.
   One rule can hold several texts separated by commas ("Moto, QT, Exxon, Costco Gas"); saving or importing such a
   rule combines the separate rules for those texts into it.
 - **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
+- **Delete all transactions** (Settings → Backups & Data): removes every transaction but keeps categories, main
+  categories, shops, pay methods, Note Rules, settings and uploaded lines. **Erase all data** removes everything.
 - **Compare** (Reports): two months or two years side by side, for expenses or income, by category, main category,
   shop or pay method, with a paired bar chart and the change (amount and %) for each row and the total.
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time,

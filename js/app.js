@@ -447,6 +447,7 @@ function renderSettings() {
       <button class="set-row" data-act="export-all-xlsx"><span>Export all transactions (Excel)</span><span class="val">›</span></button>
       <button class="set-row" data-act="export-all"><span>Export all transactions (CSV)</span><span class="val">›</span></button>
       <button class="set-row" data-act="sample"><span>Load sample data</span><span class="val">›</span></button>
+      <button class="set-row danger" data-act="delete-all-tx"><span>Delete all transactions<small>Keeps categories, main categories, shops, pay methods, Note Rules and settings</small></span><span class="val">${state.transactions.length} ›</span></button>
       <button class="set-row danger" data-act="erase"><span>Erase all data</span><span class="val">›</span></button>
     </div>
     <h2>Sync</h2>
@@ -1577,6 +1578,7 @@ function openHelp() {
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>To change the order of categories (and of main categories, shops and pay methods), tap <b>Edit</b> on the <b>Categories</b> tab, then drag ☰ or use ↑ ↓. Dropdowns show the same order.</li>
+      <li><b>Settings → Delete all transactions</b> removes every transaction but keeps your categories, main categories, shops, pay methods, Note Rules and settings. <b>Erase all data</b> removes everything.</li>
       <li><b>Reports → Compare</b> puts two months or two years side by side, by category, main category, shop or pay method, with the change for each.</li>
       <li>Expenses and income can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
@@ -1783,6 +1785,14 @@ const actions = {
   sample: () => {
     if (state.transactions.length && !confirm('Add sample transactions alongside your existing data?')) return;
     loadSample();
+  },
+  'delete-all-tx': () => {
+    const n = state.transactions.length;
+    if (!n) return toast('There are no transactions to delete');
+    if (!confirm(`Delete all ${n} transaction${n === 1 ? '' : 's'}? Categories, main categories, shops, pay methods, Note Rules, settings and uploaded statement lines are kept.${Sync.isEnabled() ? ' This also deletes them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
+    state.transactions = [];
+    ui.categoryId = null; ui.mainCategoryId = null;
+    save(); render(); toast(`${n} transaction${n === 1 ? '' : 's'} deleted`);
   },
   erase: () => {
     if (!confirm(`Erase all transactions, categories and settings?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
