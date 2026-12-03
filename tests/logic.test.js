@@ -166,3 +166,27 @@ test('absorbRules moves texts into one rule and drops rules left empty', () => {
   assert.deepEqual(res.removed.map((r) => r.id), ['a']);
   assert.deepEqual(res.trimmed.map((r) => r.id), ['b']);
 });
+
+test('compareRange and comparePeriods give months and years to compare', () => {
+  assert.deepEqual(L.compareRange('month', '2026-02'), { start: '2026-02-01', end: '2026-02-28', label: 'Feb 2026' });
+  assert.deepEqual(L.compareRange('year', '2025'), { start: '2025-01-01', end: '2025-12-31', label: '2025' });
+  const today = new Date(2026, 11, 3);
+  assert.deepEqual(L.comparePeriods('month', [{ date: '2026-09-15' }, { date: '2026-11-02' }], today), ['2026-12', '2026-11', '2026-10', '2026-09']);
+  assert.deepEqual(L.comparePeriods('month', [], today), ['2026-12', '2026-11']);
+  assert.deepEqual(L.comparePeriods('year', [{ date: '2024-05-01' }], today), ['2026', '2025', '2024']);
+  assert.deepEqual(L.comparePeriods('year', [], today), ['2026', '2025']);
+});
+
+test('compareTotals puts two periods side by side with the change', () => {
+  const cats = [{ id: 'g', name: 'Groceries' }, { id: 'f', name: 'Fuel' }, { id: 'e', name: 'Eating Out' }];
+  const a = [{ categoryId: 'g', amount: 100 }, { categoryId: 'f', amount: 50 }, { categoryId: null, amount: 10 }];
+  const b = [{ categoryId: 'g', amount: 120 }, { categoryId: 'e', amount: 30 }, { categoryId: 'g', amount: 5.5 }];
+  const { rows, total } = L.compareTotals(a, b, 'categoryId', cats, 'Uncategorized');
+  assert.deepEqual(rows.map((r) => [r.name, r.a, r.b, r.diff, r.pct]), [
+    ['Groceries', 100, 125.5, 25.5, 25.5],
+    ['Fuel', 50, 0, -50, -100],
+    ['Eating Out', 0, 30, 30, null],
+    ['Uncategorized', 10, 0, -10, -100],
+  ]);
+  assert.deepEqual(total, { a: 160, b: 155.5, diff: -4.5, pct: -2.81 });
+});

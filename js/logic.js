@@ -144,6 +144,55 @@ export function periodRange(type, offset = 0, ref = new Date()) {
   return { start: toISO(s), end: toISO(e), label };
 }
 
+// ---------- Comparing two months or two years ----------
+
+/** A month ('2026-11') or year ('2026') as a date range with a short label. */
+export function compareRange(unit, key) {
+  if (unit === 'year') return { start: `${key}-01-01`, end: `${key}-12-31`, label: String(key) };
+  const [y, m] = String(key).split('-').map(Number);
+  return { start: `${key}-01`, end: `${key}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`, label: `${MONTHS[m - 1]} ${y}` };
+}
+
+/** The months or years to choose from, newest first: from the earliest transaction to now (at least two). */
+export function comparePeriods(unit, txns, today = new Date()) {
+  const dates = (txns ?? []).map((t) => t.date).filter(Boolean).sort();
+  const now = toISO(today);
+  const first = dates[0] && dates[0] < now ? dates[0] : now;
+  const out = [];
+  if (unit === 'year') {
+    for (let y = Number(now.slice(0, 4)); y >= Number(first.slice(0, 4)) || out.length < 2; y--) out.push(String(y));
+    return out;
+  }
+  let y = Number(now.slice(0, 4));
+  let m = Number(now.slice(5, 7));
+  const stop = first.slice(0, 7);
+  while (out.length < 240) {
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    out.push(key);
+    if (key <= stop && out.length >= 2) break;
+    if (--m === 0) { m = 12; y--; }
+  }
+  return out;
+}
+
+/**
+ * Totals of two sets of transactions side by side, grouped by `field` (e.g. categoryId, mainCategoryId).
+ * Rows: { id, name, icon, a, b, diff, pct } (pct is null when there was nothing in A), biggest first.
+ */
+export function compareTotals(txnsA, txnsB, field, items, emptyName = 'Not set') {
+  const a = new Map(groupTotals(txnsA, field, items, emptyName).map((r) => [r.id, r]));
+  const b = new Map(groupTotals(txnsB, field, items, emptyName).map((r) => [r.id, r]));
+  const pct = (x, y) => (x ? round2(((y - x) / x) * 100) : null);
+  const rows = [...new Set([...a.keys(), ...b.keys()])].map((id) => {
+    const ra = a.get(id); const rb = b.get(id);
+    const va = ra?.amount ?? 0; const vb = rb?.amount ?? 0;
+    return { id, name: (ra ?? rb).name, icon: (ra ?? rb).icon, a: va, b: vb, diff: round2(vb - va), pct: pct(va, vb) };
+  }).sort((x, y) => Math.max(y.a, y.b) - Math.max(x.a, x.b) || x.name.localeCompare(y.name));
+  const ta = round2(rows.reduce((n, r) => n + r.a, 0));
+  const tb = round2(rows.reduce((n, r) => n + r.b, 0));
+  return { rows, total: { a: ta, b: tb, diff: round2(tb - ta), pct: pct(ta, tb) } };
+}
+
 export function inRange(date, range) {
   return (!range.start || date >= range.start) && (!range.end || date <= range.end);
 }

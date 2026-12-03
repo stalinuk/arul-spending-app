@@ -9,6 +9,7 @@
   --green: #2f9e44;
   --red: #d63a35;
   --blue: #0a84ff;
+  --cmp-a: #8e9bb3;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --chalk: "Chalkboard SE", "Chalkduster", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive;
   color-scheme: light;
@@ -386,6 +387,10 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 .report { padding: 6px 0 24px; }
 .report-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 4px 12px 10px; }
+.cmp-pick { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px 10px; }
+.cmp-pick .cmp-select { flex: 1 1 0; max-width: 170px; min-width: 0; }
+.cmp-pct { display: block; font-size: 11px; color: var(--muted); }
+.rep-table .muted { color: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 4px 16px 10px; font-size: 14px; }
 .legend i, .pie-legend i { display: inline-block; width: 18px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .chart-scroll { overflow-x: auto; padding: 0 8px; }

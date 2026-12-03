@@ -137,6 +137,7 @@ const ui = {
   listView: 'categories',
   showIncome: false,
   report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$', offset: 0 },
+  compare: { unit: 'month', a: null, b: null }, // Reports → Compare: two months or two years
   reportAuto: false,
 };
 
@@ -482,12 +483,84 @@ function moneyTable(head, rows, foot) {
     ${foot.length ? `<tfoot>${foot.map((r) => tr(r, 'th')).join('')}</tfoot>` : ''}</table></div>`;
 }
 
+/** Reports → Compare: two months or two years side by side, by category, main category, shop or pay method. */
+function renderCompare() {
+  const rep = ui.report;
+  const cmp = ui.compare;
+  const periods = L.comparePeriods(cmp.unit, state.transactions);
+  if (!periods.includes(cmp.b)) cmp.b = periods[0];
+  if (!periods.includes(cmp.a)) cmp.a = periods[Math.min(1, periods.length - 1)];
+  const ra = L.compareRange(cmp.unit, cmp.a);
+  const rb = L.compareRange(cmp.unit, cmp.b);
+  const opts = { hideFuture: state.settings.hideFuture };
+  const ofType = (t) => t.type === rep.type;
+  const ta = L.visibleTransactions(state.transactions, ra, opts).filter(ofType);
+  const tb = L.visibleTransactions(state.transactions, rb, opts).filter(ofType);
+  const grouped = LISTS[rep.group];
+  const { rows, total } = grouped
+    ? L.compareTotals(ta, tb, grouped.field, state[rep.group], 'Not set')
+    : L.compareTotals(ta, tb, 'categoryId', state.categories, 'Uncategorized');
+  const label = (k) => L.compareRange(cmp.unit, k).label;
+  const select = (which) => `<select class="filter-select cmp-select" data-change="cmp-${which}" aria-label="${which === 'a' ? 'First' : 'Second'} ${cmp.unit}">
+    ${periods.map((k) => `<option value="${k}" ${k === cmp[which] ? 'selected' : ''}>${esc(label(k))}</option>`).join('')}</select>`;
+  // More spending is bad news (red); more income is good news (green).
+  const change = (r) => {
+    if (!r.diff) return '<span class="muted">—</span>';
+    const good = rep.type === 'income' ? r.diff > 0 : r.diff < 0;
+    return `<span class="${good ? 'pos' : 'neg'}">${money(r.diff, { sign: true })}</span>${r.pct == null ? '<small class="cmp-pct">new</small>'
+      : `<small class="cmp-pct">${r.pct > 0 ? '+' : ''}${Math.abs(r.pct) >= 100 ? Math.round(r.pct).toLocaleString() : r.pct.toFixed(r.pct % 1 ? 1 : 0)}%</small>`}`;
+  };
+  const items = rows.map((r) => ({ label: r.name, a: r.a, b: r.b }));
+  return `
+      <div class="report-tools">
+        <div class="seg small">
+          <button class="${cmp.unit === 'month' ? 'on' : ''}" data-act="cmp-unit" data-v="month">Months</button>
+          <button class="${cmp.unit === 'year' ? 'on' : ''}" data-act="cmp-unit" data-v="year">Years</button>
+        </div>
+        <div class="seg small">
+          <button class="${rep.type === 'expense' ? 'on' : ''}" data-act="rep" data-k="type" data-v="expense">Expense</button>
+          <button class="${rep.type === 'income' ? 'on' : ''}" data-act="rep" data-k="type" data-v="income">Income</button>
+        </div>
+        <div class="seg small" aria-label="Group by">
+          ${[['category', 'Category'], ...LIST_KEYS.map((k) => [k, LISTS[k].short])].map(([k, lbl]) => `<button
+            class="${(grouped ? rep.group : 'category') === k ? 'on' : ''}" data-act="rep" data-k="group" data-v="${k}">${lbl}</button>`).join('')}
+        </div>
+      </div>
+      <div class="cmp-pick">${select('a')}<button class="link small" data-act="cmp-swap" aria-label="Swap the two ${cmp.unit}s">⇄</button>${select('b')}</div>
+      ${!rows.length ? `<p class="empty">No ${rep.type === 'income' ? 'income' : 'spending'} in ${esc(ra.label)} or ${esc(rb.label)}.</p>` : `
+      <div class="legend"><span><i style="background:var(--cmp-a)"></i>${esc(ra.label)}</span><span><i style="background:var(--accent)"></i>${esc(rb.label)}</span></div>
+      ${compareChart(items, ra.label, rb.label)}
+      ${moneyTable([grouped ? grouped.one : 'Category', esc(ra.label), esc(rb.label), 'Change'],
+    rows.map((r) => [esc(r.name), money(r.a), money(r.b), change(r)]),
+    [['Total', money(total.a), money(total.b), change(total)]])}`}`;
+}
+
+function compareChart(items, labelA, labelB) {
+  const bw = 16; const inner = 3; const gap = 26; const top = 22; const bottom = 34; const H = 260;
+  const gw = bw * 2 + inner;
+  const W = Math.max(320, items.length * (gw + gap) + gap);
+  const ch = H - top - bottom;
+  const max = Math.max(...items.map((i) => Math.max(i.a, i.b))) || 1;
+  const bars = items.map((it, i) => {
+    const x = gap + i * (gw + gap);
+    const ha = it.a ? Math.max(2, (it.a / max) * ch) : 0;
+    const hb = it.b ? Math.max(2, (it.b / max) * ch) : 0;
+    return `<rect x="${x}" y="${top + ch - ha}" width="${bw}" height="${ha}" rx="3" fill="var(--cmp-a)"><title>${esc(it.label)}, ${esc(labelA)}: ${esc(money(it.a))}</title></rect>
+      <rect x="${x + bw + inner}" y="${top + ch - hb}" width="${bw}" height="${hb}" rx="3" fill="var(--accent)"><title>${esc(it.label)}, ${esc(labelB)}: ${esc(money(it.b))}</title></rect>
+      <text x="${x + gw / 2}" y="${H - bottom + 20}" class="l">${esc(trunc(it.label, 10))}</text>`;
+  }).join('');
+  return `<div class="chart-scroll"><svg class="chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Comparison chart">
+    <line x1="0" x2="${W}" y1="${top + ch}" y2="${top + ch}" class="axis"/>${bars}</svg></div>`;
+}
+
 function renderReports() {
   const rep = ui.report;
   const period = repPeriod();
   const txns = L.visibleTransactions(state.transactions, repRange(), { hideFuture: state.settings.hideFuture });
   let body;
-  if (rep.mode === 'categories') {
+  if (rep.mode === 'compare') {
+    body = renderCompare();
+  } else if (rep.mode === 'categories') {
     const sum = L.summarize(txns, state.categories);
     const grouped = LISTS[rep.group];
     const list = grouped
@@ -552,16 +625,16 @@ function renderReports() {
   return `
   <header class="bar">
     <button class="link" data-act="back">‹ Back</button>
-    <h1 class="title">${esc(repRange().label)}</h1>
+    <h1 class="title">${rep.mode === 'compare' ? 'Compare' : esc(repRange().label)}</h1>
     <span></span>
   </header>
-  <div class="report" data-swipe>
-    <div class="subbar center">
+  <div class="report" ${rep.mode === 'compare' ? '' : 'data-swipe'}>
+    ${rep.mode === 'compare' ? '' : `<div class="subbar center">
       <div class="seg period-seg" role="tablist" aria-label="Report period">
         ${REPORT_PERIODS.map(([v, label]) => `<button role="tab" class="${period === v ? 'on' : ''}" aria-selected="${period === v}" data-act="rep-period" data-v="${v}">${label}</button>`).join('')}
       </div>
-    </div>
-    ${period === 'all' ? '' : `<div class="arrows">
+    </div>`}
+    ${period === 'all' || rep.mode === 'compare' ? '' : `<div class="arrows">
       <button class="arrow" data-act="prev" aria-label="Previous period">‹</button>
       <button class="arrow" data-act="next" aria-label="Next period">›</button>
     </div>`}
@@ -569,6 +642,7 @@ function renderReports() {
       <div class="seg">
         <button class="${rep.mode === 'categories' ? 'on' : ''}" data-act="rep" data-k="mode" data-v="categories">Categories</button>
         <button class="${rep.mode === 'flow' ? 'on' : ''}" data-act="rep" data-k="mode" data-v="flow">Cash Flow</button>
+        <button class="${rep.mode === 'compare' ? 'on' : ''}" data-act="rep" data-k="mode" data-v="compare">Compare</button>
       </div>
     </div>
     ${body}
@@ -1501,6 +1575,7 @@ function openHelp() {
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
       <li>To change the order of categories (and of main categories, shops and pay methods), tap <b>Edit</b> on the <b>Categories</b> tab, then drag ☰ or use ↑ ↓. Dropdowns show the same order.</li>
+      <li><b>Reports → Compare</b> puts two months or two years side by side, by category, main category, shop or pay method, with the change for each.</li>
       <li>Expenses and income can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
@@ -1597,6 +1672,8 @@ const actions = {
   reports: () => openReports(),
   back: () => { ui.tab = 'spending'; ui.reportAuto = false; render(); },
   rep: (el) => { ui.report[el.dataset.k] = el.dataset.v; render(); },
+  'cmp-unit': (el) => { if (ui.compare.unit !== el.dataset.v) { ui.compare = { unit: el.dataset.v, a: null, b: null }; render(); } },
+  'cmp-swap': () => { const { a, b } = ui.compare; ui.compare.a = b; ui.compare.b = a; render(); },
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
   drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
   'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; render(); },
@@ -1737,6 +1814,7 @@ document.addEventListener('change', (e) => {
     render();
   }
   if (change === 'cat-filter') { ui.categoryId = e.target.value === '*' ? null : e.target.value; render(); }
+  if (change === 'cmp-a' || change === 'cmp-b') { ui.compare[change.slice(4)] = e.target.value; render(); }
 });
 
 // Drag ☰ to reorder categories and lists (Edit mode on the Categories tab).
