@@ -296,6 +296,10 @@ button:disabled { opacity: .35; cursor: default; }
 .neg { color: var(--red); }
 
 .edit-row { gap: 8px; }
+.drag-handle { touch-action: none; cursor: grab; padding: 6px 4px 6px 0; font-size: 22px; line-height: 1; color: var(--muted); background: none; border: 0; }
+.list > li.dragging { position: relative; z-index: 2; background: var(--surface); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); }
+.list > li.dragging .drag-handle { cursor: grabbing; }
+body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
 .mini {
   width: 36px; height: 36px;
   border-radius: 8px;

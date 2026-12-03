@@ -340,7 +340,8 @@ function renderList(key) {
   const items = state[key];
   const usage = (id) => state.transactions.filter((t) => t[cfg.field] === id).length;
   const rows = items.map((it, i) => (ui.editCats ? `
-    <li class="row edit-row">
+    <li class="row edit-row" data-id="${esc(it.id)}">
+      <button class="drag-handle" tabindex="-1" aria-label="Drag to move ${esc(it.name)}">☰</button>
       <span class="row-icon" aria-hidden="true">${esc(it.icon)}</span>
       <span class="row-main"><span class="row-title">${esc(it.name)}</span></span>
       <button class="mini" data-act="item-move" data-list="${key}" data-id="${esc(it.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(it.name)} up">↑</button>
@@ -363,7 +364,8 @@ function renderList(key) {
     </span>
   </header>
   ${listTabs()}
-  <ul class="list">${rows || `<li class="empty">No ${cfg.many.toLowerCase()} yet. Tap + to add one.</li>`}</ul>`;
+  ${ui.editCats && items.length > 1 ? '<p class="list-note">Drag ☰ or use ↑ ↓ to change the order. Dropdowns show this order.</p>' : ''}
+  <ul class="list" ${ui.editCats ? `data-reorder="${key}"` : ''}>${rows || `<li class="empty">No ${cfg.many.toLowerCase()} yet. Tap + to add one.</li>`}</ul>`;
 }
 
 function catSub(c, budgets) {
@@ -379,7 +381,8 @@ function renderCategories() {
   const cats = state.categories;
   const budgets = state.settings.budgetMode;
   const items = cats.map((c, i) => (ui.editCats ? `
-    <li class="row edit-row">
+    <li class="row edit-row" data-id="${esc(c.id)}">
+      <button class="drag-handle" tabindex="-1" aria-label="Drag to move ${esc(c.name)}">☰</button>
       <span class="row-icon" aria-hidden="true">${esc(c.icon)}</span>
       <span class="row-main"><span class="row-title">${esc(c.name)}</span></span>
       <button class="mini" data-act="cat-move" data-id="${esc(c.id)}" data-dir="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move ${esc(c.name)} up">↑</button>
@@ -403,8 +406,8 @@ function renderCategories() {
     </span>
   </header>
   ${listTabs()}
-  <p class="list-note">Categories are shared by expenses and income.</p>
-  <ul class="list">${items || '<li class="empty">No categories yet. Tap + to add one.</li>'}</ul>`;
+  <p class="list-note">${ui.editCats ? 'Drag ☰ or use ↑ ↓ to change the order. Dropdowns show this order.' : 'Categories are shared by expenses and income.'}</p>
+  <ul class="list" ${ui.editCats ? 'data-reorder="categories"' : ''}>${items || '<li class="empty">No categories yet. Tap + to add one.</li>'}</ul>`;
 }
 
 function renderSettings() {
@@ -1494,6 +1497,7 @@ function openHelp() {
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
       <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins. One rule can hold several texts separated by commas (Moto, QT, Exxon): saving it combines the separate rules for those texts. Rules can be exported to Excel and imported from Excel or CSV.</li>
+      <li>To change the order of categories (and of main categories, shops and pay methods), tap <b>Edit</b> on the <b>Categories</b> tab, then drag ☰ or use ↑ ↓. Dropdowns show the same order.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
@@ -1731,6 +1735,57 @@ document.addEventListener('change', (e) => {
   }
   if (change === 'cat-filter') { ui.categoryId = e.target.value === '*' ? null : e.target.value; render(); }
 });
+
+// Drag ☰ to reorder categories and lists (Edit mode on the Categories tab).
+let drag = null;
+const screenEl = $('#screen');
+screenEl.addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('.drag-handle');
+  const list = handle?.closest('[data-reorder]');
+  if (!list || e.button > 0) return;
+  e.preventDefault();
+  const row = handle.closest('li');
+  drag = { handle, row, list, key: list.dataset.reorder, grab: e.clientY - row.getBoundingClientRect().top, y: e.clientY };
+  row.classList.add('dragging');
+  document.body.classList.add('is-dragging');
+});
+function dragTo(y) {
+  const { row, list } = drag;
+  drag.y = y;
+  const rows = [...list.children].filter((li) => li !== row && li.dataset.id);
+  const next = rows.find((li) => { const r = li.getBoundingClientRect(); return y < r.top + r.height / 2; });
+  const anchor = next ?? rows.at(-1)?.nextSibling ?? null;
+  if (anchor !== row && anchor !== row.nextSibling) list.insertBefore(row, anchor);
+  row.style.transform = '';
+  row.style.transform = `translateY(${y - drag.grab - row.getBoundingClientRect().top}px)`; // follow the finger
+}
+// Listen on the whole page: moving the row in the list releases any pointer capture.
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  e.preventDefault();
+  dragTo(e.clientY);
+  // Near the top or bottom edge, scroll so rows out of view can be reached.
+  const box = screenEl.getBoundingClientRect();
+  const edge = e.clientY < box.top + 60 ? -1 : e.clientY > box.bottom - 60 ? 1 : 0;
+  clearInterval(drag.scroll);
+  if (edge) drag.scroll = setInterval(() => { screenEl.scrollTop += edge * 8; dragTo(drag.y); }, 16);
+});
+function endDrag() {
+  if (!drag) return;
+  const { row, list, key, scroll } = drag;
+  clearInterval(scroll);
+  drag = null;
+  row.classList.remove('dragging');
+  row.style.transform = '';
+  document.body.classList.remove('is-dragging');
+  const ids = [...list.children].map((li) => li.dataset.id).filter(Boolean);
+  const byId = new Map(state[key].map((x) => [x.id, x]));
+  const order = [...ids.map((id) => byId.get(id)).filter(Boolean), ...state[key].filter((x) => !ids.includes(x.id))];
+  if (order.some((x, i) => x !== state[key][i])) { state[key] = order; save(); }
+  render();
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
 
 // Swipe left/right on the summary, list header or report to change period.
 let touch = null;
