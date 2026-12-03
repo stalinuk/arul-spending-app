@@ -171,14 +171,16 @@ test('compareRange and comparePeriods give months and years to compare', () => {
   assert.deepEqual(L.compareRange('month', '2026-02'), { start: '2026-02-01', end: '2026-02-28', label: 'Feb 2026' });
   assert.deepEqual(L.compareRange('year', '2025'), { start: '2025-01-01', end: '2025-12-31', label: '2025' });
   const today = new Date(2026, 11, 3);
-  assert.deepEqual(L.comparePeriods('month', [{ date: '2026-09-15' }, { date: '2026-11-02' }], today), ['2026-12', '2026-11', '2026-10', '2026-09']);
+  assert.deepEqual(L.comparePeriods('month', [{ date: '2026-09-15' }, { date: '2026-11-02' }], today), ['2026-12', '2026-11', '2026-09']);
+  // A mistyped year or a broken date does not crowd out the months in use.
+  assert.deepEqual(L.comparePeriods('month', [{ date: '2206-03-01' }, { date: '12/01/2026' }, { date: '2026-10-05' }], today), ['2206-03', '2026-12', '2026-11', '2026-10']);
   assert.deepEqual(L.comparePeriods('month', [], today), ['2026-12', '2026-11']);
   assert.deepEqual(L.comparePeriods('year', [{ date: '2024-05-01' }], today), ['2026', '2025', '2024']);
   assert.deepEqual(L.comparePeriods('year', [], today), ['2026', '2025']);
   // Future transactions add future periods, unless future transactions are hidden.
   const future = [{ date: '2027-02-10' }, { date: '2026-11-30' }];
   assert.deepEqual(L.comparePeriods('year', future, today), ['2027', '2026', '2025']);
-  assert.deepEqual(L.comparePeriods('month', future, today), ['2027-02', '2027-01', '2026-12', '2026-11']);
+  assert.deepEqual(L.comparePeriods('month', future, today), ['2027-02', '2026-12', '2026-11']);
   assert.deepEqual(L.comparePeriods('year', future, today, { hideFuture: true }), ['2026', '2025']);
   assert.equal(L.compareKey('month', today), '2026-12');
   assert.equal(L.compareKey('year', today), '2026');

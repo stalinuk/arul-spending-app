@@ -157,15 +157,19 @@ export function compareRange(unit, key) {
 export const compareKey = (unit, today = new Date()) => (unit === 'year' ? toISO(today).slice(0, 4) : toISO(today).slice(0, 7));
 
 /**
- * The months or years to choose from, newest first: from the latest transaction (future ones too, unless
- * `hideFuture`) or now, whichever is later, back to the earliest transaction or the period before now.
+ * The months or years to choose from, newest first. Months: every month that has a transaction (future ones
+ * too, unless `hideFuture`) plus this month and the one before, so one odd date (a mistyped year) cannot
+ * push the months in use out of the list. Years: every year from the latest to the earliest transaction.
+ * Dates that are not 'YYYY-MM-DD' are left out.
  */
 export function comparePeriods(unit, txns, today = new Date(), { hideFuture = false } = {}) {
   const now = toISO(today);
-  const dates = (txns ?? []).map((t) => t.date).filter((d) => d && (!hideFuture || d <= now)).sort();
+  const dates = (txns ?? []).map((t) => t.date)
+    .filter((d) => typeof d === 'string' && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(d) && (!hideFuture || d <= now)).sort();
   const size = unit === 'year' ? 4 : 7;
   const prev = unit === 'year' ? String(Number(now.slice(0, 4)) - 1)
     : toISO(new Date(today.getFullYear(), today.getMonth() - 1, 1)).slice(0, 7);
+  if (unit !== 'year') return [...new Set([now.slice(0, 7), prev, ...dates.map((d) => d.slice(0, 7))])].sort().reverse();
   const newest = [now.slice(0, size), dates.at(-1)?.slice(0, size) ?? ''].sort().at(-1);
   const oldest = [prev, dates[0]?.slice(0, size) ?? prev].sort()[0];
   const out = [];
