@@ -69,6 +69,7 @@ function defaultState() {
     payMethods: [['Cash', '💰'], ['Debit Card', '💳'], ['Credit Card', '💳'], ['Bank Transfer', '🏦'], ['Check', '🧾']].map(item),
     transactions: [],
     uploads: [], // statement lines waiting for review on the Uploaded screen
+    rules: [], // Note rules: text in a note fills in category, main category, shop and pay method
   };
 }
 
@@ -82,6 +83,7 @@ function normalize(s) {
     ...Object.fromEntries(LIST_KEYS.map((k) => [k, Array.isArray(s?.[k]) ? s[k] : d[k]])),
     transactions: Array.isArray(s?.transactions) ? s.transactions : [],
     uploads: Array.isArray(s?.uploads) ? s.uploads : [],
+    rules: Array.isArray(s?.rules) ? s.rules : [],
     meta: { settingsAt: 0, order: {}, ...(s?.meta || {}) },
     deleted: { ...(s?.deleted || {}) },
   };
@@ -419,6 +421,10 @@ function renderSettings() {
       ${sw('Carry Over', 'carryOver', 'Add the previous periods’ balance')}
       ${sw('Hide Future Transactions', 'hideFuture')}
     </div>
+    <h2>Auto-fill</h2>
+    <div class="group">
+      <button class="set-row" data-act="rules"><span>Note Rules<small>Text in a note fills in category, main category, shop and pay method</small></span><span class="val">${state.rules.length} ›</span></button>
+    </div>
     <h2>User Interface</h2>
     <div class="group">
       ${opt('Dark Mode', THEME_LABELS[s.theme], 'pick-theme')}
@@ -648,6 +654,7 @@ sheet.addEventListener('click', (e) => {
   if (el) sheetHandlers[el.dataset.sact]?.(el, e);
 });
 sheet.addEventListener('change', (e) => sheetHandlers.change?.(e.target));
+sheet.addEventListener('input', (e) => sheetHandlers.input?.(e.target));
 sheet.addEventListener('submit', (e) => {
   e.preventDefault();
   sheetHandlers.submit?.(e.target);
@@ -699,6 +706,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   // A new transaction starts with the first category (what the dropdown shows) and that category's default main category.
   if (!tx && !t.categoryId && !opts.draft && state.categories.length) t.categoryId = state.categories[0].id;
   if (!tx && t.categoryId && !t.mainCategoryId) t.mainCategoryId = defaultMainFor(t.categoryId);
+  let lastRule = L.findRule(state.rules, t.note)?.id ?? null; // apply a rule only when the matching rule changes
   const listField = (k) => `<label class="field expense-only" ${t.type === 'income' ? 'hidden' : ''}><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
   openSheet(`
@@ -721,7 +729,8 @@ function openTxForm(tx, type = 'expense', opts = {}) {
         <button type="button" class="year-btn" data-sact="year-up" aria-label="One year later">+</button>
       </div><small class="field-hint">− / + change the year</small></div>`
     : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
-    <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional"></label>
+    <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off">
+      <small class="field-hint rule-hint" aria-live="polite">${lastRule ? esc(`Filled in by the rule “${L.findRule(state.rules, t.note).text}”`) : ''}</small></label>
     <label class="field"><span>Comments</span><textarea name="comments" rows="3" maxlength="1000"
       placeholder="Optional: any details you want to remember">${esc(t.comments ?? '')}</textarea></label>
     ${tx ? '<button type="button" class="btn copy-wide" data-sact="copy">⧉ Copy to next month</button>' : ''}
@@ -732,6 +741,14 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
   </form>`, {
     cancel: closeSheet,
+    input: (el) => {
+      if (el.name !== 'note') return;
+      const rule = L.findRule(state.rules, el.value);
+      $('#tx-form .rule-hint').textContent = rule ? `Filled in by the rule “${rule.text}”` : '';
+      if ((rule?.id ?? null) === lastRule) return;
+      lastRule = rule?.id ?? null;
+      if (rule) applyRule($('#tx-form'), rule);
+    },
     copy: () => copyTx(tx.id),
     'year-down': () => shiftYear(-1),
     'year-up': () => shiftYear(1),
@@ -839,6 +856,7 @@ function deleteItem(key, id) {
   state[key] = state[key].filter((x) => x.id !== id);
   state.transactions.forEach((t) => { if (t[cfg.field] === id) t[cfg.field] = null; });
   if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = null; });
+  state.rules.forEach((r) => { if (r[cfg.field] === id) r[cfg.field] = null; });
   save(); render();
 }
 
@@ -889,6 +907,7 @@ function deleteCategory(id) {
   if (!confirm(msg)) return;
   state.categories = state.categories.filter((c) => c.id !== id);
   state.transactions.forEach((t) => { if (t.categoryId === id) t.categoryId = null; });
+  state.rules.forEach((r) => { if (r.categoryId === id) r.categoryId = null; });
   save(); render();
 }
 
@@ -1016,6 +1035,86 @@ function copyTx(id) {
     submitLabel: 'Save copy',
     savedToast: `Copied to ${L.formatDateLong(L.addMonths(src.date, 1))}`,
   });
+}
+
+// ---------- Note rules ----------
+
+function ruleSummary(r) {
+  const cat = catById(r.categoryId);
+  const parts = [cat && `${cat.icon} ${cat.name}`, ...LIST_KEYS.map((k) => itemById(k, r[LISTS[k].field])?.name)].filter(Boolean);
+  return parts.join(' · ') || 'Nothing to fill in';
+}
+
+function openRules() {
+  const rules = [...state.rules].sort((a, b) => a.text.localeCompare(b.text));
+  openSheet(`<div class="form"><h2>Note Rules</h2>
+    <p class="sheet-text">When a note contains a rule's text, its values are filled in: while you type a note, and when you
+      <b>Move</b> an uploaded statement line. Capital letters don't matter. If more than one rule matches, the longest
+      text wins, so “Costco Gas” beats “Costco”. You can still change the values before saving.</p>
+    <ul class="acc-list rule-list">${rules.map((r) => `<li><span><b>“${esc(r.text)}”</b><small>${esc(ruleSummary(r))}</small></span>
+      <button type="button" class="mini" data-sact="edit" data-id="${esc(r.id)}" aria-label="Edit the rule for ${esc(r.text)}">✎</button>
+      <button type="button" class="mini danger" data-sact="remove" data-id="${esc(r.id)}" aria-label="Delete the rule for ${esc(r.text)}">✕</button></li>`).join('')
+      || '<li class="empty">No rules yet. Tap Add rule.</li>'}</ul>
+    <div class="actions">
+      <button type="button" class="btn" data-sact="cancel">Close</button>
+      <button type="button" class="btn primary" data-sact="add">Add rule</button>
+    </div></div>`, {
+    cancel: () => { closeSheet(); render(); },
+    add: () => openRuleForm(null),
+    edit: (el) => openRuleForm(state.rules.find((r) => r.id === el.dataset.id)),
+    remove: (el) => {
+      const r = state.rules.find((x) => x.id === el.dataset.id);
+      if (!r || !confirm(`Delete the rule for “${r.text}”?`)) return;
+      state.rules = state.rules.filter((x) => x.id !== r.id);
+      save(); openRules();
+    },
+  });
+}
+
+function openRuleForm(rule) {
+  const select = (name, label, list, value, hint = '') => `<label class="field"><span>${label}</span><select name="${name}">
+      <option value="">Don't change</option>
+      ${list.map((o) => `<option value="${esc(o.id)}" ${o.id === value ? 'selected' : ''}>${esc(`${o.icon ?? ''} ${o.name}`.trim())}</option>`).join('')}
+    </select>${hint ? `<small class="field-hint">${hint}</small>` : ''}</label>`;
+  openSheet(`<form class="form" id="rule-form" autocomplete="off"><h2>${rule ? 'Edit' : 'New'} Note Rule</h2>
+    <label class="field"><span>When the note contains</span>
+      <input name="text" maxlength="60" required value="${esc(rule?.text ?? '')}" placeholder="e.g. Costco Whse" ${rule ? '' : 'autofocus'}></label>
+    ${select('categoryId', 'Category', state.categories, rule?.categoryId)}
+    ${select('mainCategoryId', 'Main Category', state.mainCategories, rule?.mainCategoryId, 'Left as Don\'t change, the category\'s default main category is used.')}
+    ${select('shopId', 'Shop', state.shops, rule?.shopId)}
+    ${select('payMethodId', 'Pay Method', state.payMethods, rule?.payMethodId)}
+    <div class="actions">
+      <button type="button" class="btn" data-sact="back">Back</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div></form>`, {
+    back: openRules,
+    submit: (form) => {
+      const fd = new FormData(form);
+      const text = String(fd.get('text') || '').replace(/\s+/g, ' ').trim();
+      if (!text) return toast('Enter the text to look for');
+      const clash = state.rules.find((r) => r.id !== rule?.id && r.text.toLowerCase() === text.toLowerCase());
+      if (clash) return toast(`There is already a rule for “${clash.text}”`);
+      const rec = { text };
+      for (const k of ['categoryId', 'mainCategoryId', 'shopId', 'payMethodId']) rec[k] = String(fd.get(k) || '') || null;
+      if (!rec.categoryId && !rec.mainCategoryId && !rec.shopId && !rec.payMethodId) return toast('Choose at least one value to fill in');
+      const live = rule && state.rules.find((r) => r.id === rule.id);
+      if (live) Object.assign(live, rec);
+      else state.rules.push({ id: L.uid(), ...rec });
+      save(); openRules(); toast('Rule saved');
+    },
+  });
+}
+
+/** Fills the open transaction form from a rule: only the values the rule sets. */
+function applyRule(form, rule) {
+  const set = (name, value) => {
+    const sel = form.elements[name];
+    if (value && sel && [...sel.options].some((o) => o.value === value)) sel.value = value;
+  };
+  set('categoryId', rule.categoryId);
+  set('mainCategoryId', rule.mainCategoryId || (rule.categoryId ? defaultMainFor(rule.categoryId) : ''));
+  set('shopId', rule.shopId);
+  set('payMethodId', rule.payMethodId);
 }
 
 function openUploadPreview(fileName, parse) {
@@ -1328,6 +1427,7 @@ function openHelp() {
       <li>Tap a category on the summary to see its transactions.</li>
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
+      <li><b>Settings → Note Rules</b>: when a note contains a rule's text (e.g. “Costco Whse”), its category, main category, shop and pay method are filled in as you type, and when you Move an uploaded line. The longest matching text wins.</li>
       <li>Expenses can also have a <b>Main Category</b>, <b>Shop</b> and <b>Pay Method</b>. Manage those lists on the <b>Categories</b> tab, and group reports by them.</li>
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
@@ -1433,6 +1533,7 @@ const actions = {
     ui.sort, (v) => { ui.sort = v; render(); }),
   files: openFiles,
   'upload-stmt': () => $('#stmt-file').click(),
+  rules: () => openRules(),
   'up-move': (el) => moveUpload(el.dataset.id),
   'up-delete': (el) => {
     const u = state.uploads.find((x) => x.id === el.dataset.id);

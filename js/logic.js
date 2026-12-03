@@ -48,6 +48,24 @@ export function mergeSameNameCategories(state) {
   return true;
 }
 
+const fold = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Note rules: { text, categoryId, mainCategoryId, shopId, payMethodId }. Returns the rule whose text
+ * appears in `note`, ignoring capitals and extra spaces. The longest text wins, so "costco gas" beats "costco".
+ */
+export function findRule(rules, note) {
+  const text = fold(note);
+  if (!text) return null;
+  let best = null;
+  let bestLen = 0;
+  for (const r of rules ?? []) {
+    const t = fold(r.text);
+    if (t && t.length > bestLen && text.includes(t)) { best = r; bestLen = t.length; }
+  }
+  return best;
+}
+
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 }

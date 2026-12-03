@@ -19,6 +19,9 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 - **Transactions screen**: filter by **Main Category**, **Category**, or both. Opening a transaction shows a **Copy to next month** button that
   opens the same transaction dated one month later, to edit and save (or cancel). There are no accounts: the app tracks
   spending by category, main category, shop and pay method.
+- **Note Rules** (Settings → Auto-fill): when a note contains a rule's text, ignoring capitals, the rule fills in
+  category, main category, shop and pay method: as you type the note, and when moving an uploaded statement line.
+  The longest matching text wins ("Costco Gas" over "Costco").
 - **Comments**: a longer free-text field on both expenses and income (up to 1,000 characters). It shows under the transaction in the list with 💬, and is included in CSV/Excel export and import (Comments column).
 - **Reports**: bar and pie charts by category (amounts or percentages) and a cash-flow chart of income vs expense over time,
   each with a table. Reports have their own Week / Month / Quarter / Year / All switch (remembered, separate from the

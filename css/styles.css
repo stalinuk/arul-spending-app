@@ -490,7 +490,9 @@ button:disabled { opacity: .35; cursor: default; }
 .acc-list { list-style: none; margin: 0; padding: 0; background: var(--surface); border-radius: 12px; overflow: hidden; }
 .acc-list li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
 .acc-list li + li { border-top: 1px solid var(--line); }
-.acc-list li > span { flex: 1; }
+.acc-list li > span { flex: 1; min-width: 0; }
+.rule-list small { display: block; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.rule-hint:empty { display: none; }
 .acc-list .empty { color: var(--muted); }
 
 .sheet-text { margin: 0 0 12px; line-height: 1.45; color: var(--text); }

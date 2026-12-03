@@ -2,7 +2,7 @@
 // for review, plus the suggestions used when one is moved into the real transactions. Pure functions.
 
 import { parseAmount, parseDate } from './importer.js';
-import { sortTransactions } from './logic.js';
+import { findRule, sortTransactions } from './logic.js';
 
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 const letters = (s) => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');
@@ -202,7 +202,7 @@ export function suggestDraft(upload, state) {
   const defaultMain = catDefault && (state.mainCategories ?? []).some((m) => m.id === catDefault) ? catDefault : undefined;
   const lastMain = categoryId && sortTransactions(state.transactions.filter((t) => t.categoryId === categoryId && t.mainCategoryId))[0];
   const expense = upload.type === 'expense';
-  return {
+  const draft = {
     type: upload.type,
     amount: upload.amount,
     date: upload.date,
@@ -213,4 +213,18 @@ export function suggestDraft(upload, state) {
     payMethodId: expense ? (upload.payMethodId ?? prev?.payMethodId ?? '') : '',
     importedFrom: upload.description,
   };
+  // A Note rule (Settings) for text in the description fills in what it sets.
+  const rule = findRule(state.rules, upload.description);
+  if (rule) {
+    const has = (list, id) => Boolean(id) && (state[list] ?? []).some((x) => x.id === id);
+    if (has('categories', rule.categoryId)) draft.categoryId = rule.categoryId;
+    if (expense) {
+      const catMain = state.categories.find((c) => c.id === rule.categoryId)?.mainCategoryId;
+      const main = has('mainCategories', rule.mainCategoryId) ? rule.mainCategoryId : (has('mainCategories', catMain) ? catMain : null);
+      if (main) draft.mainCategoryId = main;
+      if (has('shops', rule.shopId)) draft.shopId = rule.shopId;
+      if (has('payMethods', rule.payMethodId)) draft.payMethodId = rule.payMethodId;
+    }
+  }
+  return draft;
 }

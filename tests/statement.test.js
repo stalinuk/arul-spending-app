@@ -152,3 +152,20 @@ test('suggestDraft uses the category default main category', () => {
   assert.equal(d.categoryId, 'c1');
   assert.equal(d.mainCategoryId, 'm2');
 });
+
+test('suggestDraft applies the best Note rule over other suggestions', () => {
+  const s = state();
+  s.mainCategories.push({ id: 'home', name: 'Home' });
+  s.shops.push({ id: 'costco', name: 'Costco' });
+  s.categories.push({ id: 'shop', type: 'expense', name: 'Shopping', mainCategoryId: 'home' });
+  s.rules = [
+    { id: 'r1', text: 'costco whse', categoryId: 'shop', mainCategoryId: null, shopId: 'costco', payMethodId: null },
+    { id: 'r2', text: 'Costco Gas', categoryId: 'c2', mainCategoryId: null, shopId: 'costco', payMethodId: 'p1' },
+  ];
+  const whse = suggestDraft({ type: 'expense', amount: 99, date: '2026-12-01', description: 'COSTCO WHSE #0382 ST PETERS MO', bankCategory: 'Groceries' }, s);
+  assert.deepEqual([whse.categoryId, whse.mainCategoryId, whse.shopId, whse.note], ['shop', 'home', 'costco', 'COSTCO WHSE #0382 ST PETERS MO']);
+  const gas = suggestDraft({ type: 'expense', amount: 40, date: '2026-12-01', description: 'COSTCO GAS #0382' }, s);
+  assert.deepEqual([gas.categoryId, gas.shopId, gas.payMethodId], ['c2', 'costco', 'p1']);
+  const refund = suggestDraft({ type: 'income', amount: 5, date: '2026-12-01', description: 'COSTCO WHSE REFUND' }, s);
+  assert.deepEqual([refund.categoryId, refund.shopId], ['shop', '']); // shops are for expenses only
+});

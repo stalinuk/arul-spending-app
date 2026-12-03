@@ -140,3 +140,13 @@ test('mergeSameNameCategories folds an expense and an income category with the s
   assert.deepEqual(s.transactions.map((t) => t.categoryId), ['e', 'f']);
   assert.equal(L.mergeSameNameCategories(s), false);
 });
+
+test('findRule ignores capitals and prefers the longest matching text', () => {
+  const rules = [{ id: 'c', text: 'Costco' }, { id: 'g', text: 'costco  GAS' }, { id: 'w', text: 'walmart' }];
+  assert.equal(L.findRule(rules, 'COSTCO WHSE #0382 ST PETERS MO').id, 'c');
+  assert.equal(L.findRule(rules, 'Costco Gas #0382').id, 'g');
+  assert.equal(L.findRule(rules, 'WALMART SUPERCENTER').id, 'w');
+  assert.equal(L.findRule(rules, 'Target'), null);
+  assert.equal(L.findRule(rules, ''), null);
+  assert.equal(L.findRule(undefined, 'Costco'), null);
+});
