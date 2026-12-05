@@ -644,3 +644,7 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .warn-box { display: grid; gap: 4px; padding: 10px 12px; margin: 4px 0 10px; border-radius: 10px;
   background: rgba(255, 159, 10, .14); border: 1px solid rgba(255, 159, 10, .55); color: var(--text); }
 .warn-box small { color: var(--muted); }
+
+/* Transactions: text search */
+.search-row { padding: 0 14px 6px; background: var(--bg); }
+.search-input { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; }

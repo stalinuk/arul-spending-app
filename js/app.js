@@ -138,6 +138,7 @@ const ui = {
   sort: 'date-desc',
   mainCategoryId: null, // Transactions filter: null = all, '' = not set
   categoryId: null, // Transactions filter: null = all, '' = uncategorized
+  search: '', // Transactions text search
   editCats: false,
   listView: 'categories',
   showIncome: false,
@@ -167,7 +168,12 @@ function render() {
     uploaded: renderUploaded,
     rules: renderRules,
   };
+  // Keep typing in the search box when the screen is redrawn (e.g. after a sync).
+  const active = document.activeElement?.id === 'tx-search' ? document.activeElement : null;
+  const caret = active ? [active.selectionStart, active.selectionEnd] : null;
   $('#screen').innerHTML = views[ui.tab]();
+  const search = active && $('#tx-search');
+  if (search) { search.focus(); try { search.setSelectionRange(...caret); } catch { /* not supported */ } }
   const pending = state.uploads.filter((u) => u.status === 'pending').length;
   const badge = $('[data-tab=uploaded] .badge');
   badge.textContent = pending > 99 ? '99+' : String(pending);
@@ -275,7 +281,17 @@ function filteredTxns() {
   let txns = periodTxns();
   if (ui.mainCategoryId !== null) txns = txns.filter((t) => (t.mainCategoryId ?? '') === ui.mainCategoryId);
   if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
+  const words = ui.search.trim().toLowerCase().split(/s+/).filter(Boolean);
+  if (words.length) txns = txns.filter((t) => { const text = searchText(t); return words.every((w) => text.includes(w)); });
   return txns;
+}
+
+/** Everything a transaction can be found by: note, comments, bank text, list names, amount and date. */
+function searchText(t) {
+  const name = (k) => itemById(k, t[LISTS[k].field])?.name ?? '';
+  const amt = Number(t.amount) || 0;
+  return [t.note, t.comments, t.importedFrom, catById(t.categoryId)?.name ?? 'Uncategorized', name('mainCategories'), name('shops'), name('payMethods'),
+    amt.toFixed(2), money(amt), t.date, L.formatDateLong(t.date), t.type].join(' ').toLowerCase();
 }
 
 function filterSelects() {
@@ -298,8 +314,7 @@ function filterSelects() {
 function renderTransactions() {
   const txns = filteredTxns();
   const sum = L.summarize(txns, state.categories);
-  const list = L.sortTransactions(txns, ui.sort);
-  const filtered = ui.mainCategoryId !== null || ui.categoryId !== null;
+  const filtered = ui.mainCategoryId !== null || ui.categoryId !== null || ui.search.trim() !== '';
 
   return `
   <header class="bar">
@@ -313,13 +328,21 @@ function renderTransactions() {
     <button class="link small subbar-side right" data-act="files">Import/Export</button>
   </div>
   ${filterSelects()}
-  <div class="tx-count" aria-live="polite">${txCount(txns)}</div>
+  <div class="search-row"><input type="search" id="tx-search" class="search-input" placeholder="🔍 Search note, shop, amount…" aria-label="Search transactions"
+    value="${esc(ui.search)}" autocomplete="off" enterkeyhint="search"></div>
+  <div id="tx-results">${txResults(txns, sum, filtered)}</div>`;
+}
+
+/** The count, totals and list under the filters (redrawn on their own while typing in the search box). */
+function txResults(txns = filteredTxns(), sum = L.summarize(txns, state.categories), filtered = ui.mainCategoryId !== null || ui.categoryId !== null || ui.search.trim() !== '') {
+  const list = L.sortTransactions(txns, ui.sort);
+  return `<div class="tx-count" aria-live="polite">${txCount(txns)}</div>
   <div class="totals">
     <div class="totals-in">${money(sum.income)}</div>
     <div class="totals-out">${money(sum.expense)}</div>
   </div>
   <ul class="list">
-    ${list.length ? list.map(txRow).join('') : `<li class="empty">${filtered ? 'No transactions match these filters in this period.' : 'No transactions in this period. Tap + to add one.'}</li>`}
+    ${list.length ? list.map(txRow).join('') : `<li class="empty">${filtered ? `No transactions match ${ui.search.trim() ? 'this search' : 'these filters'} in this period.${state.settings.period !== 'all' ? ' To search every date, tap the period at the top and choose All.' : ''}` : 'No transactions in this period. Tap + to add one.'}</li>`}
   </ul>`;
 }
 
@@ -1806,7 +1829,7 @@ const actions = {
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
   'toggle-expense': () => { ui.showExpense = !ui.showExpense; render(); },
   drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
-  'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; render(); },
+  'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; ui.search = ''; render(); },
   'add-tx': (el) => openTxForm(null, el.dataset.type),
   'edit-tx': (el) => openTxForm(state.transactions.find((t) => t.id === el.dataset.id)),
   sort: () => openChoices('Sort transactions', Object.entries(SORT_LABELS).map(([value, label]) => ({ value, label })),
@@ -1934,6 +1957,17 @@ document.addEventListener('click', (e) => {
   }
   const el = e.target.closest('[data-act]');
   if (el && actions[el.dataset.act]) actions[el.dataset.act](el, e);
+});
+
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'tx-search') return;
+  ui.search = e.target.value;
+  const res = $('#tx-results');
+  if (res) res.innerHTML = txResults();
+  // Show or hide "Clear filters" without redrawing the search box.
+  const side = $('#screen .subbar .subbar-side');
+  const on = ui.mainCategoryId !== null || ui.categoryId !== null || ui.search.trim() !== '';
+  if (side) side.innerHTML = on ? '<button class="link small" data-act="clear-filters">Clear filters</button>' : '';
 });
 
 document.addEventListener('change', (e) => {
