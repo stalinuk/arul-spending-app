@@ -4,7 +4,7 @@ import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.j
 import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
-import { isOFX, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
+import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
@@ -1334,7 +1334,7 @@ function applyRule(form, rule) {
 
 function openUploadPreview(fileName, parse) {
   // reupload: lines uploaded before (moved or deleted) are skipped unless the user chooses to upload them again.
-  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: '', reupload: false };
+  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: payMethodFromName(fileName, state.payMethods), reupload: false };
   const show = () => {
     const res = parse(opts);
     if (res.error) {
@@ -1371,7 +1371,7 @@ function openUploadPreview(fileName, parse) {
       ${res.signed ? select('negativeIs', 'In this file, negative amounts are:', [['expense', 'Money spent (most bank accounts)'], ['income', 'Money received (some credit cards)']], opts.negativeIs) : ''}
       ${res.ambiguousDates || opts.dayFirst ? select('dayFirst', `${plural(res.ambiguousDates, 'date')} could be read either way. Dates in this file are:`,
     [['0', 'Month first (MM/DD/YYYY)'], ['1', 'Day first (DD/MM/YYYY)']], opts.dayFirst ? '1' : '0') : ''}
-      ${state.payMethods.length ? select('payMethodId', 'Pay method for the spending (optional)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
+      ${state.payMethods.length ? select('payMethodId', 'Pay method (optional; picked from the file name when it names one)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
       <div class="actions">
         <button type="button" class="btn" data-sact="cancel">Cancel</button>
         <button type="button" class="btn primary" data-sact="go" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} to Uploaded` : 'Nothing new to add'}</button>

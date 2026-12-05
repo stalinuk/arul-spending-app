@@ -188,6 +188,18 @@ export function possibleDuplicate(upload, transactions) {
  * merchant first, then shop names found in the description, then the bank's category name.
  * shopId may be "new:<Name>" for a recognised store (Walmart, Costco) that is not a shop yet.
  */
+/**
+ * The pay method whose name is in the file name, e.g. card "CC Arul BOA 4 0769" for "CC Arul BOA 4 0769 Nov.csv".
+ * Case, spaces and punctuation don't matter; whole words only; the longest name wins. Returns its id or ''.
+ */
+export function payMethodFromName(fileName, payMethods) {
+  const words = (s) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const file = words(fileName);
+  const hit = (payMethods ?? []).filter((p) => words(p.name).trim() && file.includes(words(p.name)))
+    .sort((a, b) => words(b.name).length - words(a.name).length)[0];
+  return hit?.id ?? '';
+}
+
 export function suggestDraft(upload, state) {
   const key = merchantKey(upload.description);
   const prev = key ? sortTransactions(state.transactions.filter((t) => t.importedFrom && t.type === upload.type
@@ -210,7 +222,8 @@ export function suggestDraft(upload, state) {
     categoryId,
     mainCategoryId: prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '',
     shopId: prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : ''),
-    payMethodId: upload.payMethodId ?? prev?.payMethodId ?? '',
+    // The card the statement belongs to (chosen on upload, or named in the file name) beats the last move's.
+    payMethodId: upload.payMethodId || payMethodFromName(upload.source, state.payMethods) || prev?.payMethodId || '',
     importedFrom: upload.description,
   };
   // A Note rule (Settings) for text in the description fills in what it sets.

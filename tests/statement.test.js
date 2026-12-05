@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCSV } from '../js/importer.js';
 import {
-  knownMerchant, merchantKey, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft,
+  knownMerchant, merchantKey, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft,
 } from '../js/statement.js';
 
 const brief = (res) => res.items.map((i) => `${i.date} ${i.type} ${i.amount} ${i.description}`);
@@ -178,4 +178,16 @@ test('statement uploads keep $0.00 lines', () => {
   assert.deepEqual(dc.items.map((i) => [i.type, i.amount]), [['expense', 0], ['expense', 5]]);
   const ofx = parseOFX('<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>0.00<NAME>ZERO</STMTTRN></OFX>');
   assert.deepEqual(ofx.items.map((i) => [i.type, i.amount]), [['expense', 0]]);
+});
+
+test('the pay method named in the file name is used', () => {
+  const pm = [{ id: 'p1', name: 'CC Arul BOA 4 0769' }, { id: 'p2', name: 'CC Arul BOA 4' }, { id: 'p3', name: 'Cash' }];
+  assert.equal(payMethodFromName('CC Arul BOA 4 0769 Nov', pm), 'p1');
+  assert.equal(payMethodFromName('cc_arul_boa_4_0769_nov.csv', pm), 'p1');
+  assert.equal(payMethodFromName('CC Arul BOA 4 1234 Nov.csv', pm), 'p2'); // longest whole-word match
+  assert.equal(payMethodFromName('Cashback report.csv', pm), ''); // "Cash" is not a whole word here
+  const state = { transactions: [], categories: [], mainCategories: [], shops: [], payMethods: pm, rules: [] };
+  const up = { type: 'expense', amount: 5, date: '2026-11-03', description: 'STARBUCKS 123', source: 'CC Arul BOA 4 0769 Nov.csv', payMethodId: null };
+  assert.equal(suggestDraft(up, state).payMethodId, 'p1');
+  assert.equal(suggestDraft({ ...up, payMethodId: 'p3' }, state).payMethodId, 'p3'); // chosen on upload wins
 });
