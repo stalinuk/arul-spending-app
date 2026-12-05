@@ -185,3 +185,9 @@ test('two devices stay in step through the Gist, with data encrypted at rest', a
   await assert.rejects(Sync.connect({ token: 'good-token', username: 'me', password: 'other', verify: async () => true }),
     /different username or password/);
 });
+
+test('formatCentral shows the time in US Central time with its zone', async () => {
+  const { formatCentral } = await import('../js/sync.js');
+  assert.equal(formatCentral(Date.UTC(2026, 11, 5, 21, 42)), '3:42 PM CST');
+  assert.equal(formatCentral(Date.UTC(2026, 6, 5, 20, 42)), '3:42 PM CDT');
+});

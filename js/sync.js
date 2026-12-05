@@ -10,10 +10,16 @@ export const FILE = 'arul-spending-data.json';
 const DESCRIPTION = 'Arul Spending sync data (encrypted)';
 
 export class SyncError extends Error {
-  constructor(message, kind = 'other') {
+  constructor(message, kind = 'other', resetAt = 0) {
     super(message);
     this.kind = kind;
+    this.resetAt = resetAt; // rate limit: when GitHub accepts requests again (ms since 1970)
   }
+}
+
+/** A time in US Central time with its zone, e.g. "3:42 PM CST" (CDT in summer). */
+export function formatCentral(ms) {
+  return new Date(ms).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
 export function getConfig() {
@@ -59,8 +65,13 @@ async function gh(path, token, { method = 'GET', body } = {}) {
   if (res.status === 401) throw new SyncError('GitHub rejected the token. It may have expired: reconnect sync with a new token.', 'auth');
   if (res.status === 403 || res.status === 429) {
     const limited = res.headers.get('x-ratelimit-remaining') === '0';
-    throw new SyncError(limited ? 'GitHub rate limit reached. Sync will retry later.'
-      : 'The token is not allowed to use Gists. Create one with the "gist" scope.', limited ? 'rate' : 'auth');
+    if (limited) {
+      const reset = Number(res.headers.get('x-ratelimit-reset')) * 1000; // seconds since 1970
+      const resetAt = reset > Date.now() ? reset : 0;
+      throw new SyncError(resetAt ? `GitHub rate limit reached. Sync will resume at ${formatCentral(resetAt)}.`
+        : 'GitHub rate limit reached. Sync will retry later.', 'rate', resetAt);
+    }
+    throw new SyncError('The token is not allowed to use Gists. Create one with the "gist" scope.', 'auth');
   }
   if (res.status === 404) throw new SyncError('Not found on GitHub.', 'notfound');
   if (!res.ok) throw new SyncError(`GitHub error ${res.status}. Sync will retry later.`);
@@ -163,6 +174,9 @@ export const INTERVAL = 60 * 1000;
  */
 export function schedule(delay = INTERVAL) {
   if (!isEnabled() || !hooks) return;
+  // Rate limited: wait until GitHub accepts requests again (a few seconds after its reset time).
+  const paused = (getConfig()?.pausedUntil ?? 0) - Date.now();
+  if (paused > 0) delay = Math.max(delay, paused + 5000);
   const due = Date.now() + delay;
   if (timer && dueAt <= due) return;
   clearTimeout(timer);
@@ -195,10 +209,10 @@ export function syncNow() {
       const m = canonical(merged);
       if (!remote || m !== canonical(remote)) await upload(getConfig(), merged);
       if (m !== canonical(local)) hooks.applyRemote(merged);
-      patchConfig({ lastSync: Date.now(), error: null });
+      patchConfig({ lastSync: Date.now(), error: null, pausedUntil: 0 });
       setStatus('ok');
     } catch (e) {
-      patchConfig({ error: e.message });
+      patchConfig({ error: e.message, pausedUntil: e.kind === 'rate' ? e.resetAt : 0 });
       setStatus('error', e);
       throw e;
     } finally {
