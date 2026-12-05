@@ -1,6 +1,6 @@
 // Offline support: always try the network first (bypassing the HTTP cache) so updates show up
 // straight away, and fall back to the cached copy when offline.
-const CACHE = 'arul-spending-v40';
+const CACHE = 'arul-spending-v42';
 const SHELL = ['./', 'index.html', 'css/styles.css', 'js/app.js', 'js/logic.js', 'js/auth.js', 'js/crypto.js', 'js/merge.js', 'js/sync.js', 'js/xlsx.js', 'js/importer.js', 'js/statement.js', 'js/pdfstatement.js', 'js/pdftext.js', 'js/rules.js', 'manifest.webmanifest', 'icons/icon.svg'];
 
 self.addEventListener('install', (e) => {

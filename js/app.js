@@ -4,7 +4,7 @@ import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.j
 import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
-import { isOFX, parseOFX, payMethodFromFileName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
+import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
@@ -44,6 +44,11 @@ const DEFAULT_SETTINGS = {
   theme: 'auto',
   currency: '$',
   showNote: true,
+  // What transaction rows show under the note, besides the date.
+  rowCategory: true,
+  rowMain: false,
+  rowShop: true,
+  rowPay: true,
   summaryFont: 'chalk',
   reportPeriod: null, // null = same as the Spending screen
 };
@@ -326,10 +331,15 @@ function txCount(txns) {
 function txRow(t) {
   const cat = catById(t.categoryId);
   const catName = cat?.name ?? 'Uncategorized';
-  const showNote = state.settings.showNote && t.note;
+  const s = state.settings;
+  const showNote = s.showNote && t.note;
+  // The note is the title (the category when there is no note); the date and the chosen fields go underneath.
   const details = [L.formatDateLong(t.date)];
-  if (showNote) details.push(catName);
-  ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
+  if (showNote && s.rowCategory) details.push(catName);
+  [['mainCategories', 'rowMain'], ['shops', 'rowShop'], ['payMethods', 'rowPay']].forEach(([k, on]) => {
+    const it = s[on] && itemById(k, t[LISTS[k].field]);
+    if (it) details.push(it.name);
+  });
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
@@ -349,6 +359,8 @@ function renderList(key) {
   const cfg = LISTS[key];
   const items = state[key];
   const usage = (id) => state.transactions.filter((t) => t[cfg.field] === id).length;
+  // A main category also lists the categories that have it as their default main category.
+  const linked = (id) => (key === 'mainCategories' ? state.categories.filter((c) => c.mainCategoryId === id).map((c) => c.name) : []);
   const rows = items.map((it, i) => (ui.editCats ? `
     <li class="row edit-row" data-id="${esc(it.id)}">
       <button class="drag-handle" tabindex="-1" aria-label="Drag to move ${esc(it.name)}">☰</button>
@@ -361,7 +373,8 @@ function renderList(key) {
     <li><button class="row" data-act="edit-item" data-list="${key}" data-id="${esc(it.id)}">
       <span class="row-icon" aria-hidden="true">${esc(it.icon)}</span>
       <span class="row-main"><span class="row-title">${esc(it.name)}</span>
-        <span class="row-sub">${usage(it.id)} transaction${usage(it.id) === 1 ? '' : 's'}</span></span>
+        <span class="row-sub">${usage(it.id)} transaction${usage(it.id) === 1 ? '' : 's'}</span>
+        ${linked(it.id).length ? `<span class="row-sub">Categories: ${esc(linked(it.id).join(', '))}</span>` : ''}</span>
       <span class="chev" aria-hidden="true">›</span>
     </button></li>`)).join('');
   return `
@@ -379,11 +392,12 @@ function renderList(key) {
 }
 
 function catSub(c, budgets) {
-  const parts = [];
+  const used = state.transactions.filter((t) => t.categoryId === c.id).length;
+  const parts = [`${used} transaction${used === 1 ? '' : 's'}`];
   const main = itemById('mainCategories', c.mainCategoryId);
   if (main) parts.push(`Main category: ${main.name}`);
   if (budgets && c.budget) parts.push(`Budget ${money(c.budget)} / month`);
-  return parts.length ? `<span class="row-sub">${esc(parts.join(' · '))}</span>` : '';
+  return `<span class="row-sub">${esc(parts.join(' · '))}</span>`;
 }
 
 function renderCategories() {
@@ -447,6 +461,13 @@ function renderSettings() {
       ${opt('Currency Symbol', s.currency, 'pick-currency')}
       ${sw('Show Transaction Note', 'showNote')}
       ${opt('Summary Font', FONT_LABELS[s.summaryFont], 'pick-font')}
+    </div>
+    <h2>Transaction rows</h2>
+    <div class="group">
+      ${sw('Show Category', 'rowCategory')}
+      ${sw('Show Main Category', 'rowMain')}
+      ${sw('Show Shop', 'rowShop')}
+      ${sw('Show Pay Method', 'rowPay', 'Turn all four off to show only the note and date')}
     </div>
     <h2>Backups &amp; Data</h2>
     <div class="group">
@@ -950,18 +971,64 @@ function openItemForm(key, it) {
   });
 }
 
-function deleteItem(key, id) {
-  const cfg = LISTS[key];
-  const it = itemById(key, id);
+/**
+ * Deleting a category, main category, shop or pay method. When transactions use it, a warning shows how many
+ * (with their dates and total) and lets them move to another item instead of being left without one.
+ * key: 'categories' or a LISTS key. Transactions, Note rules (and, for a main category, categories that
+ * default to it) move to the chosen item, or are cleared.
+ */
+function confirmDelete(key, id) {
+  const isCat = key === 'categories';
+  const field = isCat ? 'categoryId' : LISTS[key].field;
+  const one = isCat ? 'category' : LISTS[key].one.toLowerCase();
+  const items = state[key] ?? [];
+  const it = items.find((x) => x.id === id);
   if (!it) return;
-  const used = state.transactions.filter((t) => t[cfg.field] === id).length;
-  if (!confirm(`Delete “${it.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no ${cfg.one.toLowerCase()}.` : ''}`)) return;
-  state[key] = state[key].filter((x) => x.id !== id);
-  state.transactions.forEach((t) => { if (t[cfg.field] === id) t[cfg.field] = null; });
-  if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = null; });
-  state.rules.forEach((r) => { if (r[cfg.field] === id) r[cfg.field] = null; });
-  save(); render();
+  const used = state.transactions.filter((t) => t[field] === id);
+  const rules = state.rules.filter((r) => r[field] === id).length;
+  const cats = key === 'mainCategories' ? state.categories.filter((c) => c.mainCategoryId === id).length : 0;
+  const apply = (to) => {
+    state[key] = items.filter((x) => x.id !== id);
+    const target = to && state[key].some((x) => x.id === to) ? to : null;
+    used.forEach((t) => { t[field] = target; });
+    state.rules.forEach((r) => { if (r[field] === id) r[field] = target; });
+    if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = target; });
+    save(); render();
+    toast(`Deleted “${it.name}”${used.length ? `; ${used.length} transaction${used.length === 1 ? '' : 's'} ${target ? `moved to “${items.find((x) => x.id === target).name}”` : (isCat ? 'now Uncategorized' : `now have no ${one}`)}` : ''}`);
+  };
+  if (!used.length) {
+    const also = [rules && `${rules} Note rule${rules === 1 ? '' : 's'}`, cats && `${cats} categor${cats === 1 ? 'y' : 'ies'}`].filter(Boolean);
+    if (confirm(`Delete “${it.name}”?${also.length ? ` ${also.join(' and ')} use${also.length === 1 && (rules || cats) === 1 ? 's' : ''} it and will have no ${one}.` : ''}`)) apply(null);
+    return;
+  }
+  const dates = used.map((t) => t.date).sort();
+  const total = used.reduce((n, t) => n + (t.type === 'income' ? 0 : Math.abs(Number(t.amount) || 0)), 0);
+  const income = used.reduce((n, t) => n + (t.type === 'income' ? Math.abs(Number(t.amount) || 0) : 0), 0);
+  const label = (x) => `${x.icon ? `${x.icon} ` : ''}${x.name}`;
+  const others = items.filter((x) => x.id !== id);
+  const n = used.length;
+  openSheet(`<div class="form">
+    <h2>⚠️ Delete “${esc(it.name)}”?</h2>
+    <div class="warn-box">
+      <b>${n} transaction${n === 1 ? ' uses' : 's use'} this ${esc(one)}.</b>
+      <small>${esc(L.formatDateLong(dates[0]))}${n > 1 ? ` to ${esc(L.formatDateLong(dates[n - 1]))}` : ''}
+        · ${total ? `${esc(money(total))} spent` : ''}${total && income ? ', ' : ''}${income ? `${esc(money(income))} received` : ''}</small>
+      ${rules || cats ? `<small>Also used by ${[rules && `${rules} Note rule${rules === 1 ? '' : 's'}`, cats && `${cats} categor${cats === 1 ? 'y' : 'ies'} (default main category)`].filter(Boolean).join(' and ')}.</small>` : ''}
+    </div>
+    <label class="field"><span>What should happen to ${n === 1 ? 'it' : 'them'}?</span><select name="moveTo">
+      <option value="">${isCat ? 'Make them Uncategorized' : `Leave them with no ${esc(one)}`}</option>
+      ${others.map((x) => `<option value="${esc(x.id)}">Move to ${esc(label(x))}</option>`).join('')}
+    </select></label>
+    <div class="actions">
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="button" class="btn danger-btn" data-sact="go">Delete</button>
+    </div></div>`, {
+    cancel: closeSheet,
+    go: () => { const to = $('#sheet-body select[name=moveTo]').value; closeSheet(); apply(to); },
+  });
 }
+
+function deleteItem(key, id) { confirmDelete(key, id); }
 
 function openCatForm(cat) {
   const icon = cat?.icon ?? ICONS[0];
@@ -1000,19 +1067,7 @@ function openCatForm(cat) {
   });
 }
 
-function deleteCategory(id) {
-  const cat = catById(id);
-  if (!cat) return;
-  const used = state.transactions.filter((t) => t.categoryId === id).length;
-  const msg = used
-    ? `Delete “${cat.name}”? ${used} transaction${used > 1 ? 's' : ''} will become Uncategorized.`
-    : `Delete “${cat.name}”?`;
-  if (!confirm(msg)) return;
-  state.categories = state.categories.filter((c) => c.id !== id);
-  state.transactions.forEach((t) => { if (t.categoryId === id) t.categoryId = null; });
-  state.rules.forEach((r) => { if (r.categoryId === id) r.categoryId = null; });
-  save(); render();
-}
+function deleteCategory(id) { confirmDelete('categories', id); }
 
 // ---------- Uploaded transactions (bank statements) ----------
 
@@ -1334,9 +1389,7 @@ function applyRule(form, rule) {
 
 function openUploadPreview(fileName, parse) {
   // reupload: lines uploaded before (moved or deleted) are skipped unless the user chooses to upload them again.
-  // A pay method named in the file name (e.g. Chase_Credit_Card.pdf) is chosen for every line by default.
-  const fromName = payMethodFromFileName(fileName, state.payMethods);
-  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: fromName, reupload: false };
+  const opts = { dayFirst: false, negativeIs: undefined, payMethodId: payMethodFromName(fileName, state.payMethods), reupload: false };
   const show = () => {
     const res = parse(opts);
     if (res.error) {
@@ -1373,8 +1426,7 @@ function openUploadPreview(fileName, parse) {
       ${res.signed ? select('negativeIs', 'In this file, negative amounts are:', [['expense', 'Money spent (most bank accounts)'], ['income', 'Money received (some credit cards)']], opts.negativeIs) : ''}
       ${res.ambiguousDates || opts.dayFirst ? select('dayFirst', `${plural(res.ambiguousDates, 'date')} could be read either way. Dates in this file are:`,
     [['0', 'Month first (MM/DD/YYYY)'], ['1', 'Day first (DD/MM/YYYY)']], opts.dayFirst ? '1' : '0') : ''}
-      ${state.payMethods.length ? select('payMethodId', 'Pay method for these transactions (optional)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
-      ${fromName && opts.payMethodId === fromName ? '<p class="field-hint">Chosen from the file name. Move fills it in for each transaction.</p>' : ''}
+      ${state.payMethods.length ? select('payMethodId', 'Pay method (optional; picked from the file name when it names one)', [['', 'None'], ...state.payMethods.map((p) => [p.id, p.name])], opts.payMethodId) : ''}
       <div class="actions">
         <button type="button" class="btn" data-sact="cancel">Cancel</button>
         <button type="button" class="btn primary" data-sact="go" ${fresh.length ? '' : 'disabled'}>${fresh.length ? `Add ${fresh.length} to Uploaded` : 'Nothing new to add'}</button>

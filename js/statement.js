@@ -189,20 +189,15 @@ export function possibleDuplicate(upload, transactions) {
  * shopId may be "new:<Name>" for a recognised store (Walmart, Costco) that is not a shop yet.
  */
 /**
- * The pay method named in a statement's file name, e.g. "Chase_Credit_Card_Dec.pdf" gives "Credit Card".
- * Whole words only, so "checking.csv" is not "Check"; a name of several words also matches run together
- * ("ChaseCreditCard.pdf"). The longest matching name wins. Returns its id, or '' when none matches.
+ * The pay method whose name is in the file name, e.g. card "CC Arul BOA 4 0769" for "CC Arul BOA 4 0769 Nov.csv".
+ * Case, spaces and punctuation don't matter; whole words only; the longest name wins. Returns its id or ''.
  */
-export function payMethodFromFileName(fileName, payMethods = []) {
-  const words = (x) => String(x ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  const base = String(fileName ?? '').replace(/\.[a-z0-9]+$/i, '');
-  const file = ` ${words(base).join(' ')} `;
-  const compact = file.replace(/ /g, '');
-  const best = payMethods
-    .map((p) => ({ p, w: words(p.name) }))
-    .filter(({ w }) => w.length && (file.includes(` ${w.join(' ')} `) || (w.length > 1 && compact.includes(w.join('')))))
-    .sort((a, b) => b.w.join('').length - a.w.join('').length)[0];
-  return best?.p.id ?? '';
+export function payMethodFromName(fileName, payMethods) {
+  const words = (s) => ` ${String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  const file = words(fileName);
+  const hit = (payMethods ?? []).filter((p) => words(p.name).trim() && file.includes(words(p.name)))
+    .sort((a, b) => words(b.name).length - words(a.name).length)[0];
+  return hit?.id ?? '';
 }
 
 export function suggestDraft(upload, state) {
@@ -227,7 +222,8 @@ export function suggestDraft(upload, state) {
     categoryId,
     mainCategoryId: prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '',
     shopId: prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : ''),
-    payMethodId: upload.payMethodId ?? prev?.payMethodId ?? '',
+    // The card the statement belongs to (chosen on upload, or named in the file name) beats the last move's.
+    payMethodId: upload.payMethodId || payMethodFromName(upload.source, state.payMethods) || prev?.payMethodId || '',
     importedFrom: upload.description,
   };
   // A Note rule (Settings) for text in the description fills in what it sets.
@@ -239,8 +235,7 @@ export function suggestDraft(upload, state) {
     const main = has('mainCategories', rule.mainCategoryId) ? rule.mainCategoryId : (has('mainCategories', catMain) ? catMain : null);
     if (main) draft.mainCategoryId = main;
     if (has('shops', rule.shopId)) draft.shopId = rule.shopId;
-    // The pay method chosen for the whole statement (e.g. from its file name) wins over a rule's.
-    if (has('payMethods', rule.payMethodId) && !upload.payMethodId) draft.payMethodId = rule.payMethodId;
+    if (has('payMethods', rule.payMethodId)) draft.payMethodId = rule.payMethodId;
   }
   return draft;
 }
