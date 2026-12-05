@@ -359,6 +359,8 @@ function renderList(key) {
   const cfg = LISTS[key];
   const items = state[key];
   const usage = (id) => state.transactions.filter((t) => t[cfg.field] === id).length;
+  // A main category also lists the categories that have it as their default main category.
+  const linked = (id) => (key === 'mainCategories' ? state.categories.filter((c) => c.mainCategoryId === id).map((c) => c.name) : []);
   const rows = items.map((it, i) => (ui.editCats ? `
     <li class="row edit-row" data-id="${esc(it.id)}">
       <button class="drag-handle" tabindex="-1" aria-label="Drag to move ${esc(it.name)}">☰</button>
@@ -371,7 +373,8 @@ function renderList(key) {
     <li><button class="row" data-act="edit-item" data-list="${key}" data-id="${esc(it.id)}">
       <span class="row-icon" aria-hidden="true">${esc(it.icon)}</span>
       <span class="row-main"><span class="row-title">${esc(it.name)}</span>
-        <span class="row-sub">${usage(it.id)} transaction${usage(it.id) === 1 ? '' : 's'}</span></span>
+        <span class="row-sub">${usage(it.id)} transaction${usage(it.id) === 1 ? '' : 's'}</span>
+        ${linked(it.id).length ? `<span class="row-sub">Categories: ${esc(linked(it.id).join(', '))}</span>` : ''}</span>
       <span class="chev" aria-hidden="true">›</span>
     </button></li>`)).join('');
   return `
@@ -389,11 +392,12 @@ function renderList(key) {
 }
 
 function catSub(c, budgets) {
-  const parts = [];
+  const used = state.transactions.filter((t) => t.categoryId === c.id).length;
+  const parts = [`${used} transaction${used === 1 ? '' : 's'}`];
   const main = itemById('mainCategories', c.mainCategoryId);
   if (main) parts.push(`Main category: ${main.name}`);
   if (budgets && c.budget) parts.push(`Budget ${money(c.budget)} / month`);
-  return parts.length ? `<span class="row-sub">${esc(parts.join(' · '))}</span>` : '';
+  return `<span class="row-sub">${esc(parts.join(' · '))}</span>`;
 }
 
 function renderCategories() {
