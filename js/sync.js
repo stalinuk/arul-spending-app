@@ -138,6 +138,7 @@ async function upload(cfg, state) {
 
 let hooks = null;
 let timer = null;
+let dueAt = 0;
 let running = null;
 let again = false;
 
@@ -146,14 +147,27 @@ export function init(h) {
   hooks = h;
   if (typeof window === 'undefined') return;
   window.addEventListener('online', () => schedule(0));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') schedule(0); });
-  setInterval(() => { if (document.visibilityState === 'visible') schedule(0); }, 5 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => {
+    // Back in the app: fetch what other devices changed. Leaving it: send changes still waiting.
+    if (document.visibilityState === 'visible' || timer) schedule(0);
+  });
+  setInterval(() => { if (document.visibilityState === 'visible') schedule(0); }, INTERVAL);
 }
 
-export function schedule(delay = 1500) {
+/** How often sync runs while the app is open; changes made in between wait and go together. */
+export const INTERVAL = 60 * 1000;
+
+/**
+ * Plan a sync in `delay` ms (by default within the next minute). A sync already planned for sooner is
+ * kept, so a stream of changes can't keep pushing it back: they all go in that one sync.
+ */
+export function schedule(delay = INTERVAL) {
   if (!isEnabled() || !hooks) return;
+  const due = Date.now() + delay;
+  if (timer && dueAt <= due) return;
   clearTimeout(timer);
-  timer = setTimeout(() => { syncNow().catch(() => {}); }, delay);
+  dueAt = due;
+  timer = setTimeout(() => { timer = null; syncNow().catch(() => {}); }, delay);
 }
 
 function setStatus(value, error) {
@@ -165,6 +179,8 @@ function setStatus(value, error) {
 export function syncNow() {
   if (!isEnabled() || !hooks) return Promise.resolve();
   if (running) { again = true; return running; }
+  clearTimeout(timer); // this run covers any sync that was planned
+  timer = null;
   running = (async () => {
     const cfg = getConfig();
     setStatus('syncing');
