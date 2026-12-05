@@ -639,3 +639,8 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .report-tools { gap: 8px; padding: 4px 8px 10px; }
 .report-tools .seg { max-width: 100%; }
 .report-tools .seg.small > button { padding: 5px 10px; font-size: 14px; }
+
+/* Delete warning: transactions use the category / list item */
+.warn-box { display: grid; gap: 4px; padding: 10px 12px; margin: 4px 0 10px; border-radius: 10px;
+  background: rgba(255, 159, 10, .14); border: 1px solid rgba(255, 159, 10, .55); color: var(--text); }
+.warn-box small { color: var(--muted); }

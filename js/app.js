@@ -950,18 +950,64 @@ function openItemForm(key, it) {
   });
 }
 
-function deleteItem(key, id) {
-  const cfg = LISTS[key];
-  const it = itemById(key, id);
+/**
+ * Deleting a category, main category, shop or pay method. When transactions use it, a warning shows how many
+ * (with their dates and total) and lets them move to another item instead of being left without one.
+ * key: 'categories' or a LISTS key. Transactions, Note rules (and, for a main category, categories that
+ * default to it) move to the chosen item, or are cleared.
+ */
+function confirmDelete(key, id) {
+  const isCat = key === 'categories';
+  const field = isCat ? 'categoryId' : LISTS[key].field;
+  const one = isCat ? 'category' : LISTS[key].one.toLowerCase();
+  const items = state[key] ?? [];
+  const it = items.find((x) => x.id === id);
   if (!it) return;
-  const used = state.transactions.filter((t) => t[cfg.field] === id).length;
-  if (!confirm(`Delete “${it.name}”?${used ? ` ${used} transaction${used > 1 ? 's' : ''} will have no ${cfg.one.toLowerCase()}.` : ''}`)) return;
-  state[key] = state[key].filter((x) => x.id !== id);
-  state.transactions.forEach((t) => { if (t[cfg.field] === id) t[cfg.field] = null; });
-  if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = null; });
-  state.rules.forEach((r) => { if (r[cfg.field] === id) r[cfg.field] = null; });
-  save(); render();
+  const used = state.transactions.filter((t) => t[field] === id);
+  const rules = state.rules.filter((r) => r[field] === id).length;
+  const cats = key === 'mainCategories' ? state.categories.filter((c) => c.mainCategoryId === id).length : 0;
+  const apply = (to) => {
+    state[key] = items.filter((x) => x.id !== id);
+    const target = to && state[key].some((x) => x.id === to) ? to : null;
+    used.forEach((t) => { t[field] = target; });
+    state.rules.forEach((r) => { if (r[field] === id) r[field] = target; });
+    if (key === 'mainCategories') state.categories.forEach((c) => { if (c.mainCategoryId === id) c.mainCategoryId = target; });
+    save(); render();
+    toast(`Deleted “${it.name}”${used.length ? `; ${used.length} transaction${used.length === 1 ? '' : 's'} ${target ? `moved to “${items.find((x) => x.id === target).name}”` : (isCat ? 'now Uncategorized' : `now have no ${one}`)}` : ''}`);
+  };
+  if (!used.length) {
+    const also = [rules && `${rules} Note rule${rules === 1 ? '' : 's'}`, cats && `${cats} categor${cats === 1 ? 'y' : 'ies'}`].filter(Boolean);
+    if (confirm(`Delete “${it.name}”?${also.length ? ` ${also.join(' and ')} use${also.length === 1 && (rules || cats) === 1 ? 's' : ''} it and will have no ${one}.` : ''}`)) apply(null);
+    return;
+  }
+  const dates = used.map((t) => t.date).sort();
+  const total = used.reduce((n, t) => n + (t.type === 'income' ? 0 : Math.abs(Number(t.amount) || 0)), 0);
+  const income = used.reduce((n, t) => n + (t.type === 'income' ? Math.abs(Number(t.amount) || 0) : 0), 0);
+  const label = (x) => `${x.icon ? `${x.icon} ` : ''}${x.name}`;
+  const others = items.filter((x) => x.id !== id);
+  const n = used.length;
+  openSheet(`<div class="form">
+    <h2>⚠️ Delete “${esc(it.name)}”?</h2>
+    <div class="warn-box">
+      <b>${n} transaction${n === 1 ? ' uses' : 's use'} this ${esc(one)}.</b>
+      <small>${esc(L.formatDateLong(dates[0]))}${n > 1 ? ` to ${esc(L.formatDateLong(dates[n - 1]))}` : ''}
+        · ${total ? `${esc(money(total))} spent` : ''}${total && income ? ', ' : ''}${income ? `${esc(money(income))} received` : ''}</small>
+      ${rules || cats ? `<small>Also used by ${[rules && `${rules} Note rule${rules === 1 ? '' : 's'}`, cats && `${cats} categor${cats === 1 ? 'y' : 'ies'} (default main category)`].filter(Boolean).join(' and ')}.</small>` : ''}
+    </div>
+    <label class="field"><span>What should happen to ${n === 1 ? 'it' : 'them'}?</span><select name="moveTo">
+      <option value="">${isCat ? 'Make them Uncategorized' : `Leave them with no ${esc(one)}`}</option>
+      ${others.map((x) => `<option value="${esc(x.id)}">Move to ${esc(label(x))}</option>`).join('')}
+    </select></label>
+    <div class="actions">
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="button" class="btn danger-btn" data-sact="go">Delete</button>
+    </div></div>`, {
+    cancel: closeSheet,
+    go: () => { const to = $('#sheet-body select[name=moveTo]').value; closeSheet(); apply(to); },
+  });
 }
+
+function deleteItem(key, id) { confirmDelete(key, id); }
 
 function openCatForm(cat) {
   const icon = cat?.icon ?? ICONS[0];
@@ -1000,19 +1046,7 @@ function openCatForm(cat) {
   });
 }
 
-function deleteCategory(id) {
-  const cat = catById(id);
-  if (!cat) return;
-  const used = state.transactions.filter((t) => t.categoryId === id).length;
-  const msg = used
-    ? `Delete “${cat.name}”? ${used} transaction${used > 1 ? 's' : ''} will become Uncategorized.`
-    : `Delete “${cat.name}”?`;
-  if (!confirm(msg)) return;
-  state.categories = state.categories.filter((c) => c.id !== id);
-  state.transactions.forEach((t) => { if (t.categoryId === id) t.categoryId = null; });
-  state.rules.forEach((r) => { if (r.categoryId === id) r.categoryId = null; });
-  save(); render();
-}
+function deleteCategory(id) { confirmDelete('categories', id); }
 
 // ---------- Uploaded transactions (bank statements) ----------
 
