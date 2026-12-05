@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseCSV } from '../js/importer.js';
 import {
-  knownMerchant, merchantKey, parseOFX, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft,
+  knownMerchant, merchantKey, parseOFX, payMethodFromFileName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft,
 } from '../js/statement.js';
 
 const brief = (res) => res.items.map((i) => `${i.date} ${i.type} ${i.amount} ${i.description}`);
@@ -178,4 +178,27 @@ test('statement uploads keep $0.00 lines', () => {
   assert.deepEqual(dc.items.map((i) => [i.type, i.amount]), [['expense', 0], ['expense', 5]]);
   const ofx = parseOFX('<OFX><STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261201<TRNAMT>0.00<NAME>ZERO</STMTTRN></OFX>');
   assert.deepEqual(ofx.items.map((i) => [i.type, i.amount]), [['expense', 0]]);
+});
+
+test('payMethodFromFileName finds the pay method named in a statement file name', () => {
+  const pm = [{ id: 'cash', name: 'Cash' }, { id: 'debit', name: 'Debit Card' }, { id: 'credit', name: 'Credit Card' },
+    { id: 'check', name: 'Check' }, { id: 'visa', name: 'Visa 4321' }, { id: 'card', name: 'Card' }];
+  assert.equal(payMethodFromFileName('Chase_Credit_Card_Dec_2026.pdf', pm), 'credit');
+  assert.equal(payMethodFromFileName('debit card statement.csv', pm), 'debit');
+  assert.equal(payMethodFromFileName('ChaseCreditCard.pdf', pm), 'credit');
+  assert.equal(payMethodFromFileName('my-visa-4321.qfx', pm), 'visa');
+  assert.equal(payMethodFromFileName('card.csv', pm), 'card');
+  assert.equal(payMethodFromFileName('checking-account.csv', pm), '');
+  assert.equal(payMethodFromFileName('statement.cash', pm), '');
+  assert.equal(payMethodFromFileName('statement.pdf', pm), '');
+  assert.equal(payMethodFromFileName('Credit Card.pdf', []), '');
+});
+
+test('suggestDraft: the statement pay method wins over a Note rule', () => {
+  const s = { categories: [], mainCategories: [], shops: [], transactions: [],
+    payMethods: [{ id: 'p1', name: 'Credit Card' }, { id: 'p2', name: 'Debit Card' }],
+    rules: [{ id: 'r1', text: 'shell', categoryId: null, mainCategoryId: null, shopId: null, payMethodId: 'p1' }] };
+  const up = { type: 'expense', amount: 30, date: '2026-12-01', description: 'SHELL OIL 5744' };
+  assert.equal(suggestDraft({ ...up, payMethodId: 'p2' }, s).payMethodId, 'p2');
+  assert.equal(suggestDraft({ ...up, payMethodId: null }, s).payMethodId, 'p1');
 });

@@ -188,6 +188,23 @@ export function possibleDuplicate(upload, transactions) {
  * merchant first, then shop names found in the description, then the bank's category name.
  * shopId may be "new:<Name>" for a recognised store (Walmart, Costco) that is not a shop yet.
  */
+/**
+ * The pay method named in a statement's file name, e.g. "Chase_Credit_Card_Dec.pdf" gives "Credit Card".
+ * Whole words only, so "checking.csv" is not "Check"; a name of several words also matches run together
+ * ("ChaseCreditCard.pdf"). The longest matching name wins. Returns its id, or '' when none matches.
+ */
+export function payMethodFromFileName(fileName, payMethods = []) {
+  const words = (x) => String(x ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const base = String(fileName ?? '').replace(/\.[a-z0-9]+$/i, '');
+  const file = ` ${words(base).join(' ')} `;
+  const compact = file.replace(/ /g, '');
+  const best = payMethods
+    .map((p) => ({ p, w: words(p.name) }))
+    .filter(({ w }) => w.length && (file.includes(` ${w.join(' ')} `) || (w.length > 1 && compact.includes(w.join('')))))
+    .sort((a, b) => b.w.join('').length - a.w.join('').length)[0];
+  return best?.p.id ?? '';
+}
+
 export function suggestDraft(upload, state) {
   const key = merchantKey(upload.description);
   const prev = key ? sortTransactions(state.transactions.filter((t) => t.importedFrom && t.type === upload.type
@@ -222,7 +239,8 @@ export function suggestDraft(upload, state) {
     const main = has('mainCategories', rule.mainCategoryId) ? rule.mainCategoryId : (has('mainCategories', catMain) ? catMain : null);
     if (main) draft.mainCategoryId = main;
     if (has('shops', rule.shopId)) draft.shopId = rule.shopId;
-    if (has('payMethods', rule.payMethodId)) draft.payMethodId = rule.payMethodId;
+    // The pay method chosen for the whole statement (e.g. from its file name) wins over a rule's.
+    if (has('payMethods', rule.payMethodId) && !upload.payMethodId) draft.payMethodId = rule.payMethodId;
   }
   return draft;
 }
