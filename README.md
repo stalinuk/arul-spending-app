@@ -118,8 +118,8 @@ How it works:
   (PBKDF2-SHA256, 600,000 rounds), so GitHub only stores ciphertext. The password is never stored or uploaded.
 - **On each device**: the token and encryption key are saved in that browser only, and are not included in backups.
   Signing out or tapping **Disconnect** removes them.
-- **When it syncs**: on opening the app, a moment after each change, when you return to the app, every 5 minutes while open,
-  and with **Sync now**.
+- **When it syncs**: on opening the app, when you return to it, once a minute while it's open, and with **Sync now**.
+  Changes wait for the next sync (at most a minute) and go together; changes still waiting are sent when you leave the app.
 - **Merging**: each record carries a change time, and deletions are remembered for 180 days. When two devices change
   different things, both changes are kept. When they change the same record, the newer change wins.
 - **Joining**: when a device joins and already has its own transactions, you choose whether to merge them in or replace them
