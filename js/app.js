@@ -44,6 +44,11 @@ const DEFAULT_SETTINGS = {
   theme: 'auto',
   currency: '$',
   showNote: true,
+  // What transaction rows show under the note, besides the date.
+  rowCategory: true,
+  rowMain: false,
+  rowShop: true,
+  rowPay: true,
   summaryFont: 'chalk',
   reportPeriod: null, // null = same as the Spending screen
 };
@@ -326,10 +331,15 @@ function txCount(txns) {
 function txRow(t) {
   const cat = catById(t.categoryId);
   const catName = cat?.name ?? 'Uncategorized';
-  const showNote = state.settings.showNote && t.note;
+  const s = state.settings;
+  const showNote = s.showNote && t.note;
+  // The note is the title (the category when there is no note); the date and the chosen fields go underneath.
   const details = [L.formatDateLong(t.date)];
-  if (showNote) details.push(catName);
-  ['shops', 'payMethods'].forEach((k) => { const it = itemById(k, t[LISTS[k].field]); if (it) details.push(it.name); });
+  if (showNote && s.rowCategory) details.push(catName);
+  [['mainCategories', 'rowMain'], ['shops', 'rowShop'], ['payMethods', 'rowPay']].forEach(([k, on]) => {
+    const it = s[on] && itemById(k, t[LISTS[k].field]);
+    if (it) details.push(it.name);
+  });
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
@@ -447,6 +457,13 @@ function renderSettings() {
       ${opt('Currency Symbol', s.currency, 'pick-currency')}
       ${sw('Show Transaction Note', 'showNote')}
       ${opt('Summary Font', FONT_LABELS[s.summaryFont], 'pick-font')}
+    </div>
+    <h2>Transaction rows</h2>
+    <div class="group">
+      ${sw('Show Category', 'rowCategory')}
+      ${sw('Show Main Category', 'rowMain')}
+      ${sw('Show Shop', 'rowShop')}
+      ${sw('Show Pay Method', 'rowPay', 'Turn all four off to show only the note and date')}
     </div>
     <h2>Backups &amp; Data</h2>
     <div class="group">
