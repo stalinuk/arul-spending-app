@@ -141,6 +141,7 @@ const ui = {
   editCats: false,
   listView: 'categories',
   showIncome: false,
+  showExpense: true,
   report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$', offset: 0 },
   compare: { unit: 'month', a: null, b: null }, // Reports → Compare: two months or two years
   reportAuto: false,
@@ -237,9 +238,12 @@ function renderSpending() {
       <span class="chalk-green">${money(sum.income)}</span>
     </button>
     ${ui.showIncome ? rows(sum.incomeByCategory, 'income') : ''}
-    <div class="board-row big"><span>Expense</span><span class="chalk-red">${money(sum.expense)}</span></div>
+    <button class="board-row big" data-act="toggle-expense" aria-expanded="${ui.showExpense}">
+      <span>Expense ${expense.length ? `<small>${ui.showExpense ? '▾' : '▸'}</small>` : ''}</span>
+      <span class="chalk-red">${money(sum.expense)}</span>
+    </button>
     ${budgetLine}
-    ${rows(expense, 'expense')}
+    ${ui.showExpense ? rows(expense, 'expense') : ''}
     ${!total ? '<div class="board-note">Nothing recorded in this period yet.</div>' : ''}
     ${s.carryOver && range().start ? `<div class="board-row"><span>Carried over</span><span>${money(carry, { sign: true })}</span></div>` : ''}
     <hr class="dashed">
@@ -1800,6 +1804,7 @@ const actions = {
   'cmp-unit': (el) => { if (ui.compare.unit !== el.dataset.v) { ui.compare = { unit: el.dataset.v, a: null, b: null }; render(); } },
   'cmp-swap': () => { const { a, b } = ui.compare; ui.compare.a = b; ui.compare.b = a; render(); },
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
+  'toggle-expense': () => { ui.showExpense = !ui.showExpense; render(); },
   drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
   'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; render(); },
   'add-tx': (el) => openTxForm(null, el.dataset.type),
