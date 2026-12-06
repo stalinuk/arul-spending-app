@@ -218,7 +218,8 @@ export function suggestDraft(upload, state) {
     type: upload.type,
     amount: upload.amount,
     date: upload.date,
-    note: (prev?.note || upload.description).slice(0, 80),
+    // Always this line's own bank text: the last move's note was about that purchase, not this one.
+    note: String(upload.description ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
     categoryId,
     mainCategoryId: prev?.mainCategoryId ?? defaultMain ?? lastMain?.mainCategoryId ?? '',
     shopId: prev?.shopId ?? shop?.id ?? knownShop?.id ?? (known ? `new:${known}` : ''),

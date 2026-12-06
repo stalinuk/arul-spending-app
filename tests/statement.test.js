@@ -117,7 +117,7 @@ test('suggestDraft learns from the last move for the same merchant', () => {
     payMethodId: 'p1', accountId: 'a1', note: 'Weekly groceries', importedFrom: 'WAL-MART #1111 DALLAS TX' });
   const d = suggestDraft({ type: 'expense', amount: 50, date: '2026-12-01', description: 'WAL-MART #2222 AUSTIN TX', accountId: null }, s);
   assert.deepEqual({ ...d }, {
-    type: 'expense', amount: 50, date: '2026-12-01', note: 'Weekly groceries', categoryId: 'c1',
+    type: 'expense', amount: 50, date: '2026-12-01', note: 'WAL-MART #2222 AUSTIN TX', categoryId: 'c1',
     mainCategoryId: 'm1', shopId: 's1', payMethodId: 'p1', importedFrom: 'WAL-MART #2222 AUSTIN TX', comments: '',
   });
 });
@@ -191,4 +191,12 @@ test('the pay method named in the file name is used', () => {
   assert.equal(suggestDraft(up, state).payMethodId, 'p1');
   assert.equal(suggestDraft(up, state).comments, 'File: CC Arul BOA 4 0769 Nov.csv');
   assert.equal(suggestDraft({ ...up, payMethodId: 'p3' }, state).payMethodId, 'p3'); // chosen on upload wins
+});
+
+test('Move fills the Note from the line itself, not from an earlier move', () => {
+  const s = { transactions: [{ id: 't1', type: 'expense', amount: 30, date: '2026-11-01', categoryId: 'c1', note: 'Kids shoes', importedFrom: 'AMAZON MKTPL*AB12CD' }],
+    categories: [{ id: 'c1', name: 'Shopping' }], mainCategories: [], shops: [], payMethods: [], rules: [] };
+  const d = suggestDraft({ type: 'expense', amount: 12, date: '2026-12-01', description: 'AMAZON MKTPL*ZZ99   SEATTLE' }, s);
+  assert.equal(d.note, 'AMAZON MKTPL*ZZ99 SEATTLE');
+  assert.equal(d.categoryId, 'c1'); // the category is still learned
 });
