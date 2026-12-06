@@ -118,7 +118,7 @@ test('suggestDraft learns from the last move for the same merchant', () => {
   const d = suggestDraft({ type: 'expense', amount: 50, date: '2026-12-01', description: 'WAL-MART #2222 AUSTIN TX', accountId: null }, s);
   assert.deepEqual({ ...d }, {
     type: 'expense', amount: 50, date: '2026-12-01', note: 'Weekly groceries', categoryId: 'c1',
-    mainCategoryId: 'm1', shopId: 's1', payMethodId: 'p1', importedFrom: 'WAL-MART #2222 AUSTIN TX',
+    mainCategoryId: 'm1', shopId: 's1', payMethodId: 'p1', importedFrom: 'WAL-MART #2222 AUSTIN TX', comments: '',
   });
 });
 
@@ -189,5 +189,6 @@ test('the pay method named in the file name is used', () => {
   const state = { transactions: [], categories: [], mainCategories: [], shops: [], payMethods: pm, rules: [] };
   const up = { type: 'expense', amount: 5, date: '2026-11-03', description: 'STARBUCKS 123', source: 'CC Arul BOA 4 0769 Nov.csv', payMethodId: null };
   assert.equal(suggestDraft(up, state).payMethodId, 'p1');
+  assert.equal(suggestDraft(up, state).comments, 'File: CC Arul BOA 4 0769 Nov.csv');
   assert.equal(suggestDraft({ ...up, payMethodId: 'p3' }, state).payMethodId, 'p3'); // chosen on upload wins
 });

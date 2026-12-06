@@ -225,6 +225,7 @@ export function suggestDraft(upload, state) {
     // The card the statement belongs to (chosen on upload, or named in the file name) beats the last move's.
     payMethodId: upload.payMethodId || payMethodFromName(upload.source, state.payMethods) || prev?.payMethodId || '',
     importedFrom: upload.description,
+    comments: upload.source ? `File: ${upload.source}` : '', // the statement it came from
   };
   // A Note rule (Settings) for text in the description fills in what it sets.
   const rule = findRule(state.rules, upload.description);
