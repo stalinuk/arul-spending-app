@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = {
   rowMain: false,
   rowShop: true,
   rowPay: true,
+  rowComments: false,
   summaryFont: 'chalk',
   reportPeriod: null, // null = same as the Spending screen
 };
@@ -371,7 +372,7 @@ function txRow(t) {
     <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
       <span class="row-sub">${t.keep ? '<span title="Kept by Delete transactions">🔒 </span>' : ''}${esc(details.join(' · '))}</span>
-      ${t.comments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
+      ${t.comments && s.rowComments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
     <span class="row-amount ${t.type === 'income' ? 'pos' : 'neg'}">${money(t.amount)}</span>
     <span class="chev" aria-hidden="true">›</span>
   </button></li>`;
@@ -495,6 +496,7 @@ function renderSettings() {
       ${sw('Show Main Category', 'rowMain')}
       ${sw('Show Shop', 'rowShop')}
       ${sw('Show Pay Method', 'rowPay', 'Turn all four off to show only the note and date')}
+      ${sw('Show Comments', 'rowComments')}
     </div>
     <h2>Backups &amp; Data</h2>
     <div class="group">
