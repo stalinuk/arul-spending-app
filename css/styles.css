@@ -178,6 +178,7 @@ button:disabled { opacity: .35; cursor: default; }
 }
 .seg.tabs4 { display: flex; width: 100%; }
 .seg.tabs4 > button { flex: 1; min-width: 0; padding: 7px 4px; font-size: 14px; }
+.board-group { display: flex; width: max-content; margin: 2px auto 8px; font-family: system-ui, sans-serif; }
 .seg.small > button { min-width: 0; padding: 5px 12px; font-size: 15px; }
 .seg.full { display: flex; }
 .seg.full > label { flex: 1; }
