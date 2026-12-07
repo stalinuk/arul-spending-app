@@ -6,7 +6,8 @@ No server: data stays on your device. The app opens behind a sign-in screen.
 ## Features
 
 - **Spending summary**: income, expense and balance for the selected period on a chalkboard-style board,
-  with an income/expense ratio bar and spending by category (largest first). Tap a category to see its transactions.
+  with an income/expense ratio bar and income and spending by category or by main category (largest first; switch with
+  **Category | Main Category**). Tap a row to see its transactions.
 - **Time periods**: weekly, monthly, quarterly, yearly or all time. Tap the period button to change it,
   and use the arrows or swipe left/right to move between periods.
 - **Transactions**: add, edit and delete income and expenses with amount, category, date, note and comments.

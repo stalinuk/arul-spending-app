@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS = {
   rowPay: true,
   rowComments: false,
   summaryFont: 'chalk',
+  spendingGroup: 'category', // Spending screen breakdown: 'category' or 'main' (Main Category)
   reportPeriod: null, // null = same as the Spending screen
 };
 
@@ -211,9 +212,14 @@ function renderSpending() {
   const factor = L.budgetFactor(s.period);
   const withBudget = s.budgetMode && factor != null;
 
-  let expense = sum.expenseByCategory;
+  // Breakdown rows: by Category (with budgets), or by Main Category.
+  const byMain = s.spendingGroup === 'main';
+  const mainTotals = (type) => L.groupTotals(periodTxns().filter((t) => (t.type === 'income' ? 'income' : 'expense') === type),
+    'mainCategoryId', state.mainCategories, 'No Main Category');
+  const incomeRows = byMain ? mainTotals('income') : sum.incomeByCategory;
+  let expense = byMain ? mainTotals('expense') : sum.expenseByCategory;
   let budgetLine = '';
-  if (withBudget) {
+  if (withBudget && !byMain) {
     const listed = new Set(expense.map((c) => c.id));
     const extra = state.categories
       .filter((c) => c.budget > 0 && !listed.has(c.id))
@@ -227,7 +233,11 @@ function renderSpending() {
     }
   }
 
-  const rows = (list, type) => list.map((c) => boardRow(c, type, withBudget && type === 'expense' ? factor : 0)).join('');
+  const rows = (list, type) => list.map((c) => boardRow(c, type, withBudget && !byMain && type === 'expense' ? factor : 0, byMain)).join('');
+  const groupSwitch = `<div class="board-group seg small" role="group" aria-label="Show totals by">
+      <button class="${byMain ? '' : 'on'}" aria-pressed="${!byMain}" data-act="spend-group" data-v="category">Category</button>
+      <button class="${byMain ? 'on' : ''}" aria-pressed="${byMain}" data-act="spend-group" data-v="main">Main Category</button>
+    </div>`;
 
   return `
   <header class="bar">
@@ -240,11 +250,12 @@ function renderSpending() {
     <div class="ratio" role="img" aria-label="Income ${Math.round(incomePct)} percent of the total">
       <span class="ratio-in" style="width:${incomePct}%"></span><span class="ratio-out"></span>
     </div>
+    ${total ? groupSwitch : ''}
     <button class="board-row big" data-act="toggle-income" aria-expanded="${ui.showIncome}">
-      <span>Income ${sum.incomeByCategory.length ? `<small>${ui.showIncome ? '▾' : '▸'}</small>` : ''}</span>
+      <span>Income ${incomeRows.length ? `<small>${ui.showIncome ? '▾' : '▸'}</small>` : ''}</span>
       <span class="chalk-green">${money(sum.income)}</span>
     </button>
-    ${ui.showIncome ? rows(sum.incomeByCategory, 'income') : ''}
+    ${ui.showIncome ? rows(incomeRows, 'income') : ''}
     <button class="board-row big" data-act="toggle-expense" aria-expanded="${ui.showExpense}">
       <span>Expense ${expense.length ? `<small>${ui.showExpense ? '▾' : '▸'}</small>` : ''}</span>
       <span class="chalk-red">${money(sum.expense)}</span>
@@ -264,8 +275,8 @@ function renderSpending() {
   </section>`;
 }
 
-function boardRow(c, type, factor) {
-  const cat = catById(c.id);
+function boardRow(c, type, factor, main = false) {
+  const cat = main ? null : catById(c.id);
   const budget = factor && cat?.budget ? cat.budget * factor : 0;
   let extra = '';
   if (budget) {
@@ -273,7 +284,7 @@ function boardRow(c, type, factor) {
     extra = `<span class="budget"><span class="${over ? 'over' : ''}" style="width:${Math.max(0, Math.min(100, (c.amount / budget) * 100))}%"></span></span>
       <span class="budget-text">of ${money(budget)} · ${over ? `${money(c.amount - budget)} over` : `${money(budget - c.amount)} left`}</span>`;
   }
-  return `<button class="board-row sub" data-act="drill" data-id="${esc(c.id ?? '')}" data-type="${type}">
+  return `<button class="board-row sub" data-act="drill" data-id="${esc(c.id ?? '')}" data-type="${type}" ${main ? 'data-main="1"' : ''}>
     <span>${esc(c.name)}</span><span>${money(c.amount)}</span>${extra}</button>`;
 }
 
@@ -1722,7 +1733,7 @@ function startSync(result, mode) {
 function openHelp() {
   openSheet(`<div class="form help"><h2>How it works</h2>
     <ul>
-      <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods.</li>
+      <li><b>Spending</b> sums income and expenses for the selected period. Tap the period at the top to switch between weekly, monthly, quarterly, yearly or all time; use the arrows or swipe to move between periods. <b>Category | Main Category</b> switches the breakdown of income and expenses; tap a row to see its transactions.</li>
       <li>Tap a category on the summary to see its transactions.</li>
       <li><b>Uploaded</b>: upload a bank or card statement (PDF, CSV, Excel, OFX or QFX). Its transactions wait there: <b>Move</b> lets you edit one and add it to your transactions; <b>Delete</b> removes it. Walmart and Costco are recognised as shops.</li>
       <li><b>Transactions → Import/Export</b> adds expenses and income from an Excel or CSV file. Download the sample Excel to see the layout.</li>
@@ -1830,7 +1841,12 @@ const actions = {
   'cmp-swap': () => { const { a, b } = ui.compare; ui.compare.a = b; ui.compare.b = a; render(); },
   'toggle-income': () => { ui.showIncome = !ui.showIncome; render(); },
   'toggle-expense': () => { ui.showExpense = !ui.showExpense; render(); },
-  drill: (el) => { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; ui.tab = 'transactions'; render(); },
+  drill: (el) => {
+    // A Main Category row opens Transactions filtered by that main category; a Category row by that category.
+    if (el.dataset.main) { ui.mainCategoryId = el.dataset.id; ui.categoryId = null; } else { ui.categoryId = el.dataset.id; ui.mainCategoryId = null; }
+    ui.tab = 'transactions'; render();
+  },
+  'spend-group': (el) => { if (state.settings.spendingGroup !== el.dataset.v) { state.settings.spendingGroup = el.dataset.v; save(); } render(); },
   'clear-filters': () => { ui.categoryId = null; ui.mainCategoryId = null; ui.search = ''; render(); },
   'add-tx': (el) => openTxForm(null, el.dataset.type),
   'edit-tx': (el) => openTxForm(state.transactions.find((t) => t.id === el.dataset.id)),
