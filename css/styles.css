@@ -656,3 +656,6 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .calc-result { color: var(--accent); }
 .pair > .calc-ops { flex: 1 1 0; align-self: flex-end; margin: 6px 0; }
 .pair > .calc-ops button { height: 38px; }
+
+/* Costco / Walmart icons in transaction rows */
+.shop-icon { display: block; width: 24px; height: 24px; margin: 0 auto; }

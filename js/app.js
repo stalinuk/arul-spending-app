@@ -4,7 +4,7 @@ import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.j
 import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
-import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
+import { isOFX, knownMerchant, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
@@ -367,6 +367,19 @@ function txCount(txns) {
   return parts.join(' · ');
 }
 
+// Simple drawings for stores that get their own icon in transaction rows, by the store's name.
+const SHOP_ICONS = {
+  Walmart: `<svg class="shop-icon" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0053e2"/><g fill="#ffc220">${
+    [0, 60, 120, 180, 240, 300].map((a) => `<rect x="14.2" y="4.5" width="3.6" height="8.2" rx="1.8" transform="rotate(${a} 16 16)"/>`).join('')}</g></svg>`,
+  Costco: `<svg class="shop-icon" viewBox="0 0 32 32"><rect x=".5" y=".5" width="31" height="31" rx="6.5" fill="#fff" stroke="#d5d5da"/><g stroke="#005daa" stroke-width="2.4"><path d="M3 12h9M3 16h8M3 20h7"/></g>
+    <path d="M27 11.2A7.6 7.6 0 1 0 25.4 21.6" fill="none" stroke="#e31837" stroke-width="5"/></svg>`,
+};
+
+/** A transaction's icon: its shop's own (Costco, Walmart; also e.g. "Costco Gas"), otherwise its category's. */
+function txIcon(t, cat) {
+  return SHOP_ICONS[knownMerchant(itemById('shops', t.shopId)?.name)] ?? esc(cat?.icon ?? '🏷️');
+}
+
 function txRow(t) {
   const cat = catById(t.categoryId);
   const catName = cat?.name ?? 'Uncategorized';
@@ -380,7 +393,7 @@ function txRow(t) {
     if (it) details.push(it.name);
   });
   return `<li><button class="row" data-act="edit-tx" data-id="${esc(t.id)}">
-    <span class="row-icon" aria-hidden="true">${esc(cat?.icon ?? '🏷️')}</span>
+    <span class="row-icon" aria-hidden="true">${txIcon(t, cat)}</span>
     <span class="row-main"><span class="row-title">${esc(showNote ? t.note : catName)}</span>
       <span class="row-sub">${t.keep ? '<span title="Kept by Delete transactions">🔒 </span>' : ''}${esc(details.join(' · '))}</span>
       ${t.comments && s.rowComments ? `<span class="row-comment">💬 ${esc(t.comments.replace(/\s+/g, ' '))}</span>` : ''}</span>
