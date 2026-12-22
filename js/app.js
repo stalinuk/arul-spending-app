@@ -25,6 +25,8 @@ const LISTS = {
 };
 const LIST_KEYS = Object.keys(LISTS);
 const THEME_LABELS = { auto: 'Auto', light: 'Light', dark: 'Dark' };
+const COLOR_LABELS = { classic: '🟠 Classic', ocean: '🔵 Ocean', berry: '🟣 Berry' }; // colours: css/styles.css
+const SIZE_LABELS = { small: 'Small', normal: 'Normal', large: 'Large', xlarge: 'Extra large' };
 const FONT_LABELS = { chalk: 'Chalk', standard: 'Standard' };
 const SORT_LABELS = {
   'date-desc': 'Newest first', 'date-asc': 'Oldest first', 'amount-desc': 'Largest first', 'amount-asc': 'Smallest first',
@@ -43,6 +45,8 @@ const DEFAULT_SETTINGS = {
   carryOver: false,
   hideFuture: false,
   theme: 'auto',
+  colorTheme: 'classic',
+  fontSize: 'normal',
   currency: '$',
   showNote: true,
   // What transaction rows show under the note, besides the date.
@@ -197,9 +201,12 @@ function render() {
 }
 
 function applyTheme() {
-  const { theme } = state.settings;
-  if (theme === 'auto') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+  const { theme, colorTheme, fontSize } = state.settings;
+  const root = document.documentElement.dataset;
+  const set = (key, value, usual) => { if (value === usual) delete root[key]; else root[key] = value; };
+  set('theme', theme, 'auto');
+  set('color', colorTheme, 'classic');
+  set('size', fontSize, 'normal');
 }
 
 const periodButton = () => `<button class="period-btn" data-act="pick-period" title="Change time period">${esc(range().label)}</button>`;
@@ -528,7 +535,9 @@ function renderSettings() {
     </div>
     <h2>User Interface</h2>
     <div class="group">
+      ${opt('Theme', COLOR_LABELS[s.colorTheme] ?? COLOR_LABELS.classic, 'pick-color')}
       ${opt('Dark Mode', THEME_LABELS[s.theme], 'pick-theme')}
+      ${opt('Font Size', SIZE_LABELS[s.fontSize] ?? SIZE_LABELS.normal, 'pick-size')}
       ${opt('Currency Symbol', s.currency, 'pick-currency')}
       ${sw('Show Transaction Note', 'showNote')}
       ${opt('Summary Font', FONT_LABELS[s.summaryFont], 'pick-font')}
@@ -2111,6 +2120,7 @@ function openHelp() {
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
+      <li><b>Settings → Theme</b> changes the colours (Classic, Ocean or Berry; each works with Dark Mode), and <b>Font Size</b> makes the text smaller or larger.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give categories a monthly spending budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
     </ul>
@@ -2302,6 +2312,10 @@ const actions = {
     logout();
   },
   sync: openSync,
+  'pick-color': () => openChoices('Theme', Object.entries(COLOR_LABELS).map(([value, label]) => ({ value, label })),
+    state.settings.colorTheme, (v) => { state.settings.colorTheme = v; save(); render(); }),
+  'pick-size': () => openChoices('Font Size', Object.entries(SIZE_LABELS).map(([value, label]) => ({ value, label })),
+    state.settings.fontSize, (v) => { state.settings.fontSize = v; save(); render(); }),
   'pick-theme': () => openChoices('Dark Mode', Object.entries(THEME_LABELS).map(([value, label]) => ({ value, label })),
     state.settings.theme, (v) => { state.settings.theme = v; save(); render(); }),
   'pick-font': () => openChoices('Summary Font', Object.entries(FONT_LABELS).map(([value, label]) => ({ value, label })),
@@ -2480,6 +2494,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
+applyTheme(); // the sign-in screen uses the chosen theme too
 requireLogin().then(() => {
   render();
   Sync.init({ getState: () => state, applyRemote: applySynced, onStatus: onSyncStatus });
