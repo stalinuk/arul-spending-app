@@ -4,7 +4,7 @@ import { canonical, mergeStates, remapDuplicates, stampChanges } from './merge.j
 import * as Sync from './sync.js';
 import { buildXlsx, readXlsx } from './xlsx.js';
 import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } from './importer.js';
-import { isOFX, knownMerchant, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
+import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
@@ -373,11 +373,23 @@ const SHOP_ICONS = {
     [0, 60, 120, 180, 240, 300].map((a) => `<rect x="14.2" y="4.5" width="3.6" height="8.2" rx="1.8" transform="rotate(${a} 16 16)"/>`).join('')}</g></svg>`,
   Costco: `<svg class="shop-icon" viewBox="0 0 32 32"><rect x=".5" y=".5" width="31" height="31" rx="6.5" fill="#fff" stroke="#d5d5da"/><g stroke="#005daa" stroke-width="2.4"><path d="M3 12h9M3 16h8M3 20h7"/></g>
     <path d="M27 11.2A7.6 7.6 0 1 0 25.4 21.6" fill="none" stroke="#e31837" stroke-width="5"/></svg>`,
+  Target: `<svg class="shop-icon" viewBox="0 0 32 32"><rect x=".5" y=".5" width="31" height="31" rx="6.5" fill="#fff" stroke="#d5d5da"/>
+    <circle cx="16" cy="16" r="10.2" fill="none" stroke="#cc0000" stroke-width="4"/><circle cx="16" cy="16" r="4.2" fill="#cc0000"/></svg>`,
+  Amazon: `<svg class="shop-icon" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#232f3e"/>
+    <g fill="none" stroke-linecap="round"><circle cx="15" cy="13.4" r="4.4" stroke="#fff" stroke-width="3"/><path d="M20.4 8v9.4" stroke="#fff" stroke-width="3"/>
+    <path d="M6.5 22.5c5.5 4.2 13 4.2 18 .4M25.6 26l.4-4-4-.2" stroke="#ff9900" stroke-width="2.2" stroke-linejoin="round"/></g></svg>`,
+  'Fresh Thyme': `<svg class="shop-icon" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#4b8b2b"/>
+    <path d="M16 28V8" stroke="#fff" stroke-width="2" stroke-linecap="round"/><g fill="#fff">${
+    [[16, 7, 0], [11, 12, -50], [21, 12, 50], [10.6, 18.5, -50], [21.4, 18.5, 50]].map(([x, y, a]) => `<ellipse cx="${x}" cy="${y}" rx="2.5" ry="4.6" transform="rotate(${a} ${x} ${y})"/>`).join('')}</g></svg>`,
 };
+// Letters (spaces and punctuation left out) that a shop's name has to contain.
+const SHOP_MATCH = [['walmart', 'Walmart'], ['costco', 'Costco'], ['target', 'Target'], ['amazon', 'Amazon'], ['amzn', 'Amazon'], ['freshthyme', 'Fresh Thyme']];
 
-/** A transaction's icon: its shop's own (Costco, Walmart; also e.g. "Costco Gas"), otherwise its category's. */
+/** A transaction's icon: its shop's own (e.g. Costco, also for "Costco Gas"), otherwise its category's. */
 function txIcon(t, cat) {
-  return SHOP_ICONS[knownMerchant(itemById('shops', t.shopId)?.name)] ?? esc(cat?.icon ?? '🏷️');
+  const name = (itemById('shops', t.shopId)?.name ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  const shop = SHOP_MATCH.find(([text]) => name.includes(text));
+  return shop ? SHOP_ICONS[shop[1]] : esc(cat?.icon ?? '🏷️');
 }
 
 function txRow(t) {
