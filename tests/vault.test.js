@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assetSheets, createVault, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from '../js/vault.js';
+import { assetNames, assetSheets, createVault, filterAssets, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from '../js/vault.js';
 import { buildXlsx, readXlsx } from '../js/xlsx.js';
 import { mergeStates, stampChanges } from '../js/merge.js';
 
@@ -86,4 +86,14 @@ test('export has every asset and both reports, and reads back', async () => {
   assert.deepEqual(cats[4].slice(0, 4), ['Total', 4, 3500, 350000]);
   assert.equal((await readXlsx(bytes, 'By Main Category')).length, 5);
   assert.ok(buildXlsx(assetSheets(holdings, null)).length > 0);
+});
+
+test('filters by category and main category, ignoring capitals', () => {
+  assert.deepEqual(assetNames(holdings, 'category'), [['gold', 'Gold'], ['loan', 'Loan'], ['property', 'Property']]);
+  assert.deepEqual(assetNames(holdings, 'main'), [['india', 'India'], ['us', 'US'], ['', 'Not set']]);
+  const titles = (f) => filterAssets(holdings, f).map((e) => e.title);
+  assert.deepEqual(titles({ category: 'gold' }), ['Coins', 'Bar']);
+  assert.deepEqual(titles({ category: 'gold', main: 'us' }), ['Coins']);
+  assert.deepEqual(titles({ main: '' }), ['Bar']);
+  assert.equal(titles({}).length, 4);
 });

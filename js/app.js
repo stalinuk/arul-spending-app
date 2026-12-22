@@ -7,7 +7,7 @@ import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } fr
 import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
-import { assetSheets, createVault, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from './vault.js';
+import { assetNames, assetSheets, createVault, filterAssets, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from './vault.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -152,6 +152,7 @@ const ui = {
   compare: { unit: 'month', a: null, b: null }, // Reports → Compare: two months or two years
   reportAuto: false,
   assetView: 'list', // Assets: 'list', or the report by 'category' or 'main'
+  assetFilter: { category: null, main: null, search: '' }, // null = all, '' = not set
 };
 
 const money = (n, opts) => L.formatMoney(n, state.settings.currency, opts);
@@ -178,10 +179,10 @@ function render() {
     assets: renderAssets,
   };
   // Keep typing in the search box when the screen is redrawn (e.g. after a sync).
-  const active = document.activeElement?.id === 'tx-search' ? document.activeElement : null;
+  const active = ['tx-search', 'asset-search'].includes(document.activeElement?.id) ? document.activeElement : null;
   const caret = active ? [active.selectionStart, active.selectionEnd] : null;
   $('#screen').innerHTML = views[ui.tab]();
-  const search = active && $('#tx-search');
+  const search = active && $(`#${active.id}`);
   if (search) { search.focus(); try { search.setSelectionRange(...caret); } catch { /* not supported */ } }
   const pending = state.uploads.filter((u) => u.status === 'pending').length;
   const badge = $('[data-tab=uploaded] .badge');
@@ -300,8 +301,7 @@ function filteredTxns() {
   let txns = periodTxns();
   if (ui.mainCategoryId !== null) txns = txns.filter((t) => (t.mainCategoryId ?? '') === ui.mainCategoryId);
   if (ui.categoryId !== null) txns = txns.filter((t) => (t.categoryId ?? '') === ui.categoryId);
-  const words = ui.search.trim().toLowerCase().split(/s+/).filter(Boolean);
-  if (words.length) txns = txns.filter((t) => { const text = searchText(t); return words.every((w) => text.includes(w)); });
+  if (ui.search.trim()) txns = txns.filter((t) => L.matchesSearch(ui.search, searchText(t)));
   return txns;
 }
 
@@ -310,7 +310,7 @@ function searchText(t) {
   const name = (k) => itemById(k, t[LISTS[k].field])?.name ?? '';
   const amt = Number(t.amount) || 0;
   return [t.note, t.comments, t.importedFrom, catById(t.categoryId)?.name ?? 'Uncategorized', name('mainCategories'), name('shops'), name('payMethods'),
-    amt.toFixed(2), money(amt), t.date, L.formatDateLong(t.date), t.type].join(' ').toLowerCase();
+    amt.toFixed(2), money(amt), t.date, L.formatDateLong(t.date), t.type].join(' ');
 }
 
 function filterSelects() {
@@ -1180,13 +1180,17 @@ let assetDraft = null; // an unfinished form when the app was left, offered agai
 
 const vaultSig = () => state.vault.map((r) => r.id + r.iv).join();
 
+const clearAssetFilter = () => { ui.assetFilter = { category: null, main: null, search: '' }; };
+
 function lockAssets() {
   if (!assets) return;
   assets = null;
   ui.assetView = 'list';
+  clearAssetFilter();
   const form = $('#asset-form');
   if (form) {
-    assetDraft = { id: form.dataset.id, ...Object.fromEntries(new FormData(form)) };
+    // A closed form (cancelled or saved) stays in the page until the next one: only an open one is unfinished.
+    if (sheet.open) assetDraft = { id: form.dataset.id, ...Object.fromEntries(new FormData(form)) };
     closeSheet();
     $('#sheet-body').innerHTML = '';
   }
@@ -1328,17 +1332,55 @@ function assetReport(list, r) {
   </ul>`;
 }
 
-/** Everything on the screen as an Excel file. Unlike the app's own copy, the file is not encrypted. */
+/** The assets shown on the screen as an Excel file. Unlike the app's own copy, the file is not encrypted. */
 function exportAssets() {
-  if (!assets?.entries.length) return;
-  if (!confirm('The Excel file will not have a password: anyone who opens it can read your assets. Export?')) return;
-  download(`assets-${L.toISO(new Date())}.xlsx`, buildXlsx(assetSheets(assets.entries, assets.rate)), XLSX_TYPE);
+  const list = assets ? shownAssets() : [];
+  if (!list.length) return;
+  const part = list.length < assets.entries.length ? `Only the ${list.length} of ${assets.entries.length} assets shown by your filters will be exported. ` : '';
+  if (!confirm(`${part}The Excel file will not have a password: anyone who opens it can read your assets. Export?`)) return;
+  download(`assets-${L.toISO(new Date())}.xlsx`, buildXlsx(assetSheets(list, assets.rate)), XLSX_TYPE);
+}
+
+/** The assets left by the category, main category and text filters. */
+function shownAssets() {
+  const f = ui.assetFilter;
+  return filterAssets(assets.entries, f).filter((e) => {
+    const v = inBoth(e.amount, e.currency, assets.rate?.rate);
+    return L.matchesSearch(f.search, [e.title, e.notes, e.category, e.main, e.date, L.formatDateLong(e.date), e.amount, v.usd ?? '', usdText(v.usd), v.inr ?? '', inrText(v.inr)].join(' '));
+  });
+}
+
+function assetFilters() {
+  const select = (key, all, label) => {
+    const names = assetNames(assets.entries, key);
+    if (!names.some(([k]) => k === ui.assetFilter[key])) ui.assetFilter[key] = null; // the last one was renamed or deleted
+    const at = names.findIndex(([k]) => k === ui.assetFilter[key]);
+    return `<select class="filter-select" data-change="asset-filter" data-key="${key}" aria-label="${label}">
+      <option value="-1">${all}</option>${names.map(([, name], i) => `<option value="${i}" ${i === at ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>`;
+  };
+  return `<div class="filter-row">${select('main', 'All main categories', 'Filter by asset main category')}${select('category', 'All categories', 'Filter by asset category')}</div>
+  <div class="search-row"><input type="search" id="asset-search" class="search-input" placeholder="🔍 Search title, notes, amount…" aria-label="Search assets"
+    value="${esc(ui.assetFilter.search)}" autocomplete="off" enterkeyhint="search"></div>`;
+}
+
+/** The list or report, total and export for the assets shown; redrawn alone while typing in the search box. */
+function assetResults() {
+  const all = assets.entries.length;
+  const list = shownAssets();
+  const r = assets.rate;
+  const f = ui.assetFilter;
+  const on = f.category !== null || f.main !== null || f.search.trim() !== '';
+  return `${on ? `<p class="list-note">Showing ${list.length} of ${all} <button class="link small" data-act="asset-clear">Clear filters</button></p>` : ''}
+  ${on && !list.length ? '<ul class="list"><li class="empty">No assets match these filters.</li></ul>' : (ui.assetView === 'list' || !list.length ? assetList(list, r) : assetReport(list, r))}
+  ${list.length ? `<div class="asset-total"><span>Total</span><span class="both">${bothText(totalBoth(list, r?.rate))}</span></div>` : ''}
+  <p class="list-note">${r ? `1 USD = ${formatINR(r.rate)} · ${r.manual ? 'set by you' : esc(L.formatDateLong(r.date))}` : 'No exchange rate yet'}
+    <button class="link small" data-act="asset-rate">${r ? 'Change' : 'Set the rate'}</button></p>
+  ${list.length ? '<p class="list-note"><button class="btn" data-act="asset-export">Export to Excel</button></p>' : ''}`;
 }
 
 function renderAssets() {
   if (assets.sig !== vaultSig()) refreshAssets();
   const list = assets.entries;
-  const r = assets.rate;
   return `
   <header class="bar">
     <button class="link" data-act="assets-close">‹ Close</button>
@@ -1349,16 +1391,14 @@ function renderAssets() {
   ${list.length ? `<div class="subbar center"><div class="seg small" aria-label="Show">
     ${[['list', 'Assets'], ['category', 'Category'], ['main', 'Main Category']].map(([v, label]) => `<button class="${ui.assetView === v ? 'on' : ''}" aria-pressed="${ui.assetView === v}" data-act="asset-view" data-v="${v}">${label}</button>`).join('')}
   </div></div>` : ''}
-  ${ui.assetView === 'list' || !list.length ? assetList(list, r) : assetReport(list, r)}
-
-  ${list.length ? `<div class="asset-total"><span>Total</span><span class="both">${bothText(totalBoth(list, r?.rate))}</span></div>` : ''}
-  <p class="list-note">${r ? `1 USD = ${formatINR(r.rate)} · ${r.manual ? 'set by you' : esc(L.formatDateLong(r.date))}` : 'No exchange rate yet'}
-    <button class="link small" data-act="asset-rate">${r ? 'Change' : 'Set the rate'}</button></p>
-  ${list.length ? '<p class="list-note"><button class="btn" data-act="asset-export">Export to Excel</button></p>' : ''}`;
+  ${list.length ? assetFilters() : ''}
+  <div id="asset-results">${assetResults()}</div>`;
 }
 
 function openAssetForm(entry, draft) {
-  const v = { date: L.toISO(new Date()), title: '', amount: '', currency: 'USD', category: '', main: '', notes: '', ...entry, ...draft };
+  // A new asset starts with the categories being filtered on.
+  const filteredName = (key) => (ui.assetFilter[key] ? assetNames(assets.entries, key).find(([k]) => k === ui.assetFilter[key])?.[1] ?? '' : '');
+  const v = { date: L.toISO(new Date()), title: '', amount: '', currency: 'USD', category: filteredName('category'), main: filteredName('main'), notes: '', ...entry, ...draft };
   const names = (key) => [...new Set(assets.entries.map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const pick = (name, label) => `<label class="field"><span>${label}</span><input name="${name}" maxlength="40" value="${esc(v[name])}" list="asset-${name}" autocomplete="off" placeholder="Type or choose">
     <datalist id="asset-${name}">${names(name).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>`;
@@ -2185,6 +2225,7 @@ const actions = {
   'asset-rate': () => { if (assets) openRateForm(); },
   'asset-view': (el) => { ui.assetView = el.dataset.v; render(); },
   'asset-export': exportAssets,
+  'asset-clear': () => { clearAssetFilter(); render(); },
   'asset-add': () => openAssetForm(),
   'asset-edit': (el) => { const e = assets?.entries.find((x) => x.id === el.dataset.id); if (e) openAssetForm(e); },
   'rules-back': () => { ui.tab = 'settings'; render(); },
@@ -2310,6 +2351,10 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'asset-search' && assets) {
+    ui.assetFilter.search = e.target.value;
+    $('#asset-results').innerHTML = assetResults();
+  }
   if (e.target.id !== 'tx-search') return;
   ui.search = e.target.value;
   const res = $('#tx-results');
@@ -2324,6 +2369,11 @@ document.addEventListener('change', (e) => {
   if (e.target.closest('#sheet')) return;
   const { setting, change } = e.target.dataset;
   if (setting) { state.settings[setting] = e.target.checked; save(); render(); }
+  if (change === 'asset-filter' && assets) {
+    const { key } = e.target.dataset;
+    ui.assetFilter[key] = assetNames(assets.entries, key)[Number(e.target.value)]?.[0] ?? null;
+    render();
+  }
   if (change === 'main-filter') {
     ui.mainCategoryId = e.target.value === '*' ? null : e.target.value;
     render();

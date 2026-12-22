@@ -393,3 +393,9 @@ export function calcAmount(text) {
 
 /** True when the text is more than a plain (possibly negative) number. */
 export const isFormula = (text) => /[-+*/×xX÷−–()]/.test(String(text ?? '').trim().replace(/^[-−–]/, ''));
+
+/** Text search: true when every word typed is somewhere in the text (any order, capitals ignored). */
+export function matchesSearch(search, text) {
+  const hay = String(text).toLowerCase();
+  return String(search ?? '').toLowerCase().split(/\s+/).every((w) => hay.includes(w));
+}

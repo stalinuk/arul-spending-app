@@ -233,3 +233,9 @@ test('calcAmount works out simple formulas', () => {
   for (const bad of ['', ' ', '12+', '*5', '5/0', '1..2', '(1+2', '1+2)', 'abc', 'alert(1)', '2 3+', null]) assert.ok(Number.isNaN(L.calcAmount(bad)), String(bad));
   assert.deepEqual(['12', '-12', '12+1', '-12+1', '12+'].map(L.isFormula), [false, false, true, true, true]);
 });
+
+test('matchesSearch finds every word in any order', () => {
+  const text = 'COSTCO GAS #0123 Transport $45.10';
+  for (const s of ['', '  ', 'costco gas', 'gas  costco', 'gas', '45.10 trans']) assert.ok(L.matchesSearch(s, text), s);
+  for (const s of ['costco food', 'gasx', 'tcos']) assert.ok(!L.matchesSearch(s, text), s);
+});

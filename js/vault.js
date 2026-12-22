@@ -84,7 +84,7 @@ export function groupAssets(entries, key, rate) {
   const groups = new Map();
   for (const e of entries) {
     const name = String(e[key] ?? '').trim();
-    const k = name.toLowerCase();
+    const k = nameKey(name);
     if (!groups.has(k)) groups.set(k, { name: name || 'Not set', items: [] });
     groups.get(k).items.push(e);
   }
@@ -119,3 +119,17 @@ export function assetSheets(entries, rate) {
     summary('By Main Category', 'Asset Main Category', 'main'),
   ];
 }
+
+/** How a category name is compared: capitals and spaces around it do not matter. */
+export const nameKey = (name) => String(name ?? '').trim().toLowerCase();
+
+/** The names used for 'category' or 'main', once each and sorted: [[key, name]]; ['', 'Not set'] last when some have none. */
+export function assetNames(entries, key) {
+  const names = new Map();
+  for (const e of entries) if (!names.has(nameKey(e[key]))) names.set(nameKey(e[key]), String(e[key] ?? '').trim() || 'Not set');
+  return [...names].sort((a, b) => (a[0] === '') - (b[0] === '') || a[1].localeCompare(b[1]));
+}
+
+/** Narrows by category and main category (name keys; null = all). */
+export const filterAssets = (entries, { category = null, main = null } = {}) => entries
+  .filter((e) => (category === null || nameKey(e.category) === category) && (main === null || nameKey(e.main) === main));
