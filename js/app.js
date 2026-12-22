@@ -7,6 +7,7 @@ import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } fr
 import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
+import { createVault, keepVault, openEntries, sealEntry, unlockVault } from './vault.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -78,6 +79,7 @@ function defaultState() {
     transactions: [],
     uploads: [], // statement lines waiting for review on the Uploaded screen
     rules: [], // Note rules: text in a note fills in category, main category, shop and pay method
+    vault: [], // encrypted entries of the locked Assets screen (js/vault.js)
   };
 }
 
@@ -92,6 +94,7 @@ function normalize(s) {
     transactions: Array.isArray(s?.transactions) ? s.transactions : [],
     uploads: Array.isArray(s?.uploads) ? s.uploads : [],
     rules: Array.isArray(s?.rules) ? s.rules : [],
+    vault: Array.isArray(s?.vault) ? s.vault : [],
     meta: { settingsAt: 0, order: {}, ...(s?.meta || {}) },
     deleted: { ...(s?.deleted || {}) },
   };
@@ -161,6 +164,8 @@ const periodTxns = (extra = {}) => L.visibleTransactions(state.transactions, ran
 
 function render() {
   applyTheme();
+  if (ui.tab === 'assets' && !assets) ui.tab = 'settings';
+  if (ui.tab !== 'assets') lockAssets();
   const views = {
     spending: renderSpending,
     transactions: renderTransactions,
@@ -169,6 +174,7 @@ function render() {
     reports: renderReports,
     uploaded: renderUploaded,
     rules: renderRules,
+    assets: renderAssets,
   };
   // Keep typing in the search box when the screen is redrawn (e.g. after a sync).
   const active = document.activeElement?.id === 'tx-search' ? document.activeElement : null;
@@ -182,7 +188,7 @@ function render() {
   badge.hidden = !pending;
   document.querySelectorAll('.tab').forEach((b) => {
     const active = b.dataset.tab === ui.tab || (ui.tab === 'reports' && b.dataset.tab === 'spending')
-      || (ui.tab === 'rules' && b.dataset.tab === 'settings');
+      || ((ui.tab === 'rules' || ui.tab === 'assets') && b.dataset.tab === 'settings');
     b.classList.toggle('active', active);
     b.setAttribute('aria-current', active ? 'page' : 'false');
   });
@@ -878,10 +884,26 @@ function shiftYear(n) {
   if (input?.value) input.value = L.addMonths(input.value, 12 * n);
 }
 
+// + − × ÷ under Amount, or beside it when Date has its own row: phone number pads do not have them.
+const CALC_OPS = `<div class="calc-ops" role="group" aria-label="Calculate the amount">
+      ${[['+', 'Plus'], ['−', 'Minus'], ['×', 'Times'], ['÷', 'Divided by']].map(([op, name]) => `<button type="button" data-sact="op" data-op="${op}" aria-label="${name}">${op}</button>`).join('')}
+    </div>`;
+function insertOp(el) {
+  const input = el.closest('form').amount;
+  input.focus();
+  input.setRangeText(el.dataset.op, input.selectionStart, input.selectionEnd, 'end');
+  showCalc(input);
+}
+/** Leaving Amount: a finished formula becomes its result. */
+function settleCalc(input) {
+  const v = L.isFormula(input.value) ? L.calcAmount(input.value) : NaN;
+  if (Number.isFinite(v)) { input.value = v; showCalc(input); }
+}
+
 /** Shows what a formula in Amount comes to, next to the label. */
 function showCalc(input) {
   const v = L.isFormula(input.value) ? L.calcAmount(input.value) : NaN;
-  $('#tx-form .calc-result').textContent = Number.isFinite(v) ? `= ${money(v)}` : '';
+  input.form.querySelector('.calc-result').textContent = Number.isFinite(v) ? `= ${money(v)}` : '';
 }
 
 function openTxForm(tx, type = 'expense', opts = {}) {
@@ -896,10 +918,6 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   let lastRule = firstMatch?.rule.id ?? null; // apply a rule only when the matching rule changes
   const listField = (k) => `<label class="field"><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
-  // Under Amount, or beside it when Date has its own row.
-  const calcOps = `<div class="calc-ops" role="group" aria-label="Calculate the amount">
-      ${[['+', 'Plus'], ['−', 'Minus'], ['×', 'Times'], ['÷', 'Divided by']].map(([op, name]) => `<button type="button" data-sact="op" data-op="${op}" aria-label="${name}">${op}</button>`).join('')}
-    </div>`;
   openSheet(`
   <form class="form tx-compact" id="tx-form">
     <h2>${esc(opts.title ?? `${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}`)}</h2>
@@ -912,9 +930,9 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     <div class="pair">
     <label class="field"><span>Amount (${esc(state.settings.currency)}) <b class="calc-result" aria-live="polite"></b></span>
       <input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="100" required value="${esc(t.amount)}"></label>
-    ${opts.yearButtons ? calcOps : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
+    ${opts.yearButtons ? CALC_OPS : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
     </div>
-    ${opts.yearButtons ? '' : calcOps}
+    ${opts.yearButtons ? '' : CALC_OPS}
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date <span class="label-hint">(− / + change the year)</span></label>
       <div class="date-year">
         <button type="button" class="year-btn" data-sact="year-down" aria-label="One year earlier">−</button>
@@ -941,13 +959,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
   </form>`, {
     cancel: closeSheet,
-    // + − × ÷ under Amount: phone number pads do not have them.
-    op: (el) => {
-      const input = $('#tx-form').amount;
-      input.focus();
-      input.setRangeText(el.dataset.op, input.selectionStart, input.selectionEnd, 'end');
-      showCalc(input);
-    },
+    op: insertOp,
     input: (el) => {
       if (el.name === 'amount') showCalc(el);
       if (el.name !== 'note') return;
@@ -977,10 +989,7 @@ function openTxForm(tx, type = 'expense', opts = {}) {
           if (last) form.mainCategoryId.value = last.mainCategoryId;
         }
       }
-      if (el.name === 'amount' && L.isFormula(el.value)) { // leave the field: the formula becomes its result
-        const v = L.calcAmount(el.value);
-        if (Number.isFinite(v)) { el.value = v; showCalc(el); }
-      }
+      if (el.name === 'amount') settleCalc(el);
       if (el.name === 'deletable') $('#tx-form .yes-no').textContent = el.checked ? 'Yes' : 'No';
       if (el.name !== 'type') return;
       if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
@@ -1158,6 +1167,178 @@ function openCatForm(cat) {
 }
 
 function deleteCategory(id) { confirmDelete('categories', id); }
+
+// ---------- Assets (locked screen) ----------
+// Opened by holding the Settings tab for 5 seconds or tapping it 5 times, then its own password.
+// Unlocked entries live only in memory; leaving the screen or the app locks it again.
+
+let assets = null; // { session, entries, locked, sig } while unlocked
+let assetDraft = null; // an unfinished form when the app was left, offered again after unlocking
+
+const vaultSig = () => state.vault.map((r) => r.id + r.iv).join();
+
+function lockAssets() {
+  if (!assets) return;
+  assets = null;
+  const form = $('#asset-form');
+  if (form) {
+    assetDraft = { id: form.dataset.id, ...Object.fromEntries(new FormData(form)) };
+    closeSheet();
+    $('#sheet-body').innerHTML = '';
+  }
+}
+
+/** Decrypts what changed (after a save or a sync) and draws the screen again. */
+async function refreshAssets() {
+  const open = assets;
+  if (!open) return;
+  const sig = vaultSig();
+  const res = await openEntries(open.session, state.vault);
+  if (assets !== open) return; // locked meanwhile
+  Object.assign(open, res, { sig });
+  if (ui.tab === 'assets') render();
+}
+
+function askAssets() {
+  if (assets || sheet.open) return;
+  const isNew = !state.vault.length;
+  const field = (name, label) => `<label class="field"><span>${label}</span><input name="${name}" type="password" required autocomplete="off" ${name === 'password' ? 'autofocus' : ''}></label>`;
+  openSheet(`<form class="form" id="unlock-form">
+    <h2>${isNew ? 'Set a password' : 'Enter password'}</h2>
+    ${isNew ? '<p class="sheet-text">Use a different password from your sign-in. It cannot be reset: without it, what you save here cannot be read by anyone.</p>' : ''}
+    ${field('password', 'Password')}${isNew ? field('again', 'Password again') : ''}
+    <p class="field-hint login-error" role="alert"></p>
+    <div class="actions"><button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="submit" class="btn primary">${isNew ? 'Set password' : 'Open'}</button></div></form>`, {
+    cancel: closeSheet,
+    submit: async (form) => {
+      const btn = form.querySelector('[type=submit]');
+      if (btn.disabled) return;
+      const fail = (msg) => { form.querySelector('.login-error').textContent = msg; form.password.focus(); };
+      const password = form.password.value;
+      if (isNew && password.length < 6) return fail('Use at least 6 characters.');
+      if (isNew && password !== form.again.value) return fail('The two passwords are not the same.');
+      btn.disabled = true;
+      let session = null;
+      try {
+        if (isNew && !state.vault.length) {
+          const made = await createVault(password, L.uid());
+          if (!form.isConnected || !sheet.open) return;
+          session = made.session;
+          state.vault.push(made.record);
+          save();
+        } else session = await unlockVault(password, state.vault);
+        if (!form.isConnected || !sheet.open) return;
+        if (!session) { form.password.value = ''; return fail('Wrong password.'); }
+        const res = await openEntries(session, state.vault);
+        if (!form.isConnected || !sheet.open || document.hidden) return;
+        assets = { session, ...res, sig: vaultSig() };
+      } catch { return fail('This needs a secure (https) connection.'); } finally { btn.disabled = false; }
+      closeSheet();
+      ui.tab = 'assets';
+      render();
+      $('#screen').scrollTop = 0;
+      if (assetDraft) { const d = assetDraft; assetDraft = null; openAssetForm(assets.entries.find((e) => e.id === d.id), d); }
+    },
+  });
+}
+
+function renderAssets() {
+  if (assets.sig !== vaultSig()) refreshAssets();
+  const list = assets.entries;
+  const total = L.round2(list.reduce((n, e) => n + e.amount, 0));
+  return `
+  <header class="bar">
+    <button class="link" data-act="assets-close">‹ Close</button>
+    <h1 class="title">Assets</h1>
+    <button class="link plus" data-act="asset-add" aria-label="Add asset">+</button>
+  </header>
+  ${assets.locked ? `<p class="list-note">${assets.locked} item${assets.locked === 1 ? '' : 's'} saved with a different password cannot be shown.</p>` : ''}
+  <ul class="list">${list.map((e) => `<li><button class="row" data-act="asset-edit" data-id="${esc(e.id)}">
+      <span class="row-main"><span class="row-title">${esc(e.title)}</span>
+        <span class="row-sub">${esc([L.formatDateLong(e.date), e.main, e.category].filter(Boolean).join(' · '))}</span>
+        ${e.notes ? `<span class="row-sub">${esc(e.notes.replace(/\s+/g, ' '))}</span>` : ''}</span>
+      <span class="row-amount ${e.amount < 0 ? 'neg' : ''}">${money(e.amount)}</span>
+      <span class="chev" aria-hidden="true">›</span></button></li>`).join('') || '<li class="empty">Nothing here yet. Tap + to add one.</li>'}
+  </ul>
+  ${list.length ? `<div class="asset-total"><span>Total</span><span class="${total < 0 ? 'neg' : ''}">${money(total)}</span></div>` : ''}`;
+}
+
+function openAssetForm(entry, draft) {
+  const v = { date: L.toISO(new Date()), title: '', amount: '', category: '', main: '', notes: '', ...entry, ...draft };
+  const names = (key) => [...new Set(assets.entries.map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const pick = (name, label) => `<label class="field"><span>${label}</span><input name="${name}" maxlength="40" value="${esc(v[name])}" list="asset-${name}" autocomplete="off" placeholder="Type or choose">
+    <datalist id="asset-${name}">${names(name).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>`;
+  openSheet(`<form class="form tx-compact" id="asset-form" data-id="${esc(entry?.id ?? '')}">
+    <h2>${entry ? 'Edit' : 'New'} Asset</h2>
+    <label class="field"><span>Transaction Title</span><input name="title" maxlength="80" required value="${esc(v.title)}" autocomplete="off" ${entry ? '' : 'autofocus'}></label>
+    <div class="pair">
+    <label class="field"><span>Amount (${esc(state.settings.currency)}) <b class="calc-result" aria-live="polite"></b></span>
+      <input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="100" required value="${esc(v.amount)}"></label>
+    <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(v.date)}"></label>
+    </div>
+    ${CALC_OPS}
+    <div class="pair">${pick('category', 'Asset Category')}${pick('main', 'Asset Main Category')}</div>
+    <label class="field"><span>Notes</span><textarea name="notes" rows="3" maxlength="1000" placeholder="Optional">${esc(v.notes)}</textarea></label>
+    <div class="actions">
+      ${entry ? '<button type="button" class="btn danger" data-sact="delete">Delete</button>' : ''}
+      <button type="button" class="btn" data-sact="cancel">Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div></form>`, {
+    cancel: closeSheet,
+    op: insertOp,
+    input: (el) => { if (el.name === 'amount') showCalc(el); },
+    change: (el) => { if (el.name === 'amount') settleCalc(el); },
+    delete: () => {
+      if (!confirm(`Delete “${entry.title}”?`)) return;
+      state.vault = state.vault.filter((r) => r.id !== entry.id);
+      save(); closeSheet(); refreshAssets(); toast('Deleted');
+    },
+    submit: async (form) => {
+      const btn = form.querySelector('[type=submit]');
+      if (btn.disabled || !assets) return;
+      const text = (name) => form[name].value.trim();
+      const amount = L.calcAmount(form.amount.value);
+      if (!text('title')) return toast('Enter a title');
+      if (!Number.isFinite(amount)) { form.amount.focus(); return toast('Check the amount'); }
+      btn.disabled = true;
+      const id = entry?.id ?? L.uid();
+      const rec = await sealEntry(assets.session, id, {
+        date: form.date.value, title: text('title'), amount, notes: text('notes'), category: text('category'), main: text('main'),
+        createdAt: entry?.createdAt ?? Date.now(),
+      });
+      const i = state.vault.findIndex((r) => r.id === id);
+      if (i >= 0) state.vault[i] = rec; else state.vault.push(rec);
+      save();
+      if (form.isConnected) closeSheet();
+      assetDraft = null;
+      refreshAssets(); toast('Saved');
+    },
+  });
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && assets) { ui.tab = 'settings'; render(); }
+});
+
+// The way in: hold the Settings tab for 5 seconds, or tap it 5 times within 4 seconds.
+let holdTimer = null;
+let held = false;
+let settingsTaps = [];
+const settingsTab = $('[data-tab=settings]');
+settingsTab.addEventListener('pointerdown', () => {
+  held = false;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { held = true; askAssets(); }, 5000);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => settingsTab.addEventListener(ev, () => clearTimeout(holdTimer)));
+settingsTab.addEventListener('contextmenu', (e) => e.preventDefault());
+settingsTab.addEventListener('click', () => {
+  if (held) { held = false; return; }
+  const now = Date.now();
+  settingsTaps = [...settingsTaps.filter((t) => now - t < 4000), now];
+  if (settingsTaps.length >= 5) { settingsTaps = []; setTimeout(askAssets); }
+});
 
 // ---------- Uploaded transactions (bank statements) ----------
 
@@ -1770,7 +1951,7 @@ function chooseSyncStart(result) {
 function startSync(result, mode) {
   Sync.finishConnect(result);
   if (mode === 'replace') {
-    state = normalize(result.remote);
+    state = normalize({ ...result.remote, vault: keepVault(state.vault, result.remote.vault) });
     persist();
   } else if (mode === 'merge') {
     state = normalize(mergeStates(normalize(remapDuplicates(state, result.remote)), result.remote));
@@ -1820,7 +2001,7 @@ $('#import-file').addEventListener('change', async (e) => {
     const data = JSON.parse(await file.text());
     if (!Array.isArray(data?.transactions) || !Array.isArray(data?.categories)) throw new Error('not a backup');
     if (!confirm(`Replace all current data with this backup (${data.transactions.length} transactions)?${Sync.isEnabled() ? ' Your other synced devices will get this data too.' : ''}`)) return;
-    state = normalize(data);
+    state = normalize({ ...data, vault: keepVault(state.vault, data.vault) });
     save(); render(); toast('Backup restored');
   } catch {
     toast('That file is not a valid backup');
@@ -1905,6 +2086,9 @@ const actions = {
   files: openFiles,
   'upload-stmt': () => $('#stmt-file').click(),
   rules: showRules,
+  'assets-close': () => { ui.tab = 'settings'; render(); },
+  'asset-add': () => openAssetForm(),
+  'asset-edit': (el) => { const e = assets?.entries.find((x) => x.id === el.dataset.id); if (e) openAssetForm(e); },
   'rules-back': () => { ui.tab = 'settings'; render(); },
   'rule-add': () => openRuleForm(null),
   'rule-edit': (el) => openRuleForm(state.rules.find((r) => r.id === el.dataset.id)),
@@ -2005,7 +2189,7 @@ const actions = {
   },
   'delete-tx': () => openDeleteTx(),
   erase: () => {
-    if (!confirm(`Erase all transactions, categories and settings?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
+    if (!confirm(`Erase all transactions, categories, settings and everything else saved in this app?${Sync.isEnabled() ? ' This also erases them on your other synced devices.' : ''} This cannot be undone unless you have a backup.`)) return;
     state = defaultState(); ui.offset = 0; ui.mainCategoryId = null; ui.categoryId = null;
     save(); render(); toast('All data erased');
   },

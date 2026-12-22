@@ -659,3 +659,8 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 
 /* Shop icons (Costco, Walmart, Target…) in transaction rows */
 .shop-icon { display: block; width: 24px; height: 24px; margin: 0 auto; }
+
+/* Locked screen */
+[data-tab=settings] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.asset-total { display: flex; justify-content: space-between; padding: 12px 16px; font-size: 18px; font-weight: 700; background: var(--surface); border-bottom: 1px solid var(--line); }
+.asset-total .neg { color: var(--red); }
