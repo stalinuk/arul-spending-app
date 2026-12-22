@@ -225,3 +225,11 @@ test('compareTotals: the change compares sizes when amounts are negative', () =>
   assert.deepEqual(rows.map((r) => [r.name, r.a, r.b, r.diff, r.pct]), [['Rent', -300, -500, 200, 66.67], ['Fuel', -100, -80, -20, -20]]);
   assert.deepEqual([total.diff, total.pct], [180, 45]);
 });
+
+test('calcAmount works out simple formulas', () => {
+  for (const [text, value] of [['12.5', 12.5], ['-20', -20], ['0', 0], ['12+8', 20], ['100 - 25.50', 74.5], ['3*4.25', 12.75], ['100/3', 33.33],
+    ['10+2*3', 16], ['20/4/5', 1], ['10-3-2', 5], ['(10+2)*3', 36], ['5*-2', -10], ['12×2÷3−1', 7], ['.5+.25', 0.75], ['0.1+0.2', 0.3],
+    ['1,234.50+1', 1235.5], ['12,50', 12.5]]) assert.equal(L.calcAmount(text), value, text);
+  for (const bad of ['', ' ', '12+', '*5', '5/0', '1..2', '(1+2', '1+2)', 'abc', 'alert(1)', '2 3+', null]) assert.ok(Number.isNaN(L.calcAmount(bad)), String(bad));
+  assert.deepEqual(['12', '-12', '12+1', '-12+1', '12+'].map(L.isFormula), [false, false, true, true, true]);
+});

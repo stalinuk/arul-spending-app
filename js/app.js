@@ -806,6 +806,8 @@ sheet.addEventListener('click', (e) => {
   const el = e.target.closest('[data-sact]');
   if (el) sheetHandlers[el.dataset.sact]?.(el, e);
 });
+// Tapping + − × ÷ must not take the focus (and the phone's keyboard) away from Amount.
+['pointerdown', 'mousedown'].forEach((ev) => sheet.addEventListener(ev, (e) => { if (e.target.closest('.calc-ops')) e.preventDefault(); }));
 sheet.addEventListener('change', (e) => sheetHandlers.change?.(e.target));
 sheet.addEventListener('input', (e) => sheetHandlers.input?.(e.target));
 sheet.addEventListener('submit', (e) => {
@@ -851,6 +853,12 @@ function shiftYear(n) {
   if (input?.value) input.value = L.addMonths(input.value, 12 * n);
 }
 
+/** Shows what a formula in Amount comes to, next to the label. */
+function showCalc(input) {
+  const v = L.isFormula(input.value) ? L.calcAmount(input.value) : NaN;
+  $('#tx-form .calc-result').textContent = Number.isFinite(v) ? `= ${money(v)}` : '';
+}
+
 function openTxForm(tx, type = 'expense', opts = {}) {
   const t = tx ?? {
     type, amount: '', categoryId: ui.categoryId || '', date: defaultDate(), note: '', comments: '',
@@ -863,6 +871,10 @@ function openTxForm(tx, type = 'expense', opts = {}) {
   let lastRule = firstMatch?.rule.id ?? null; // apply a rule only when the matching rule changes
   const listField = (k) => `<label class="field"><span>${LISTS[k].one}</span>
     <select name="${LISTS[k].field}">${itemOptions(k, t[LISTS[k].field])}</select></label>`;
+  // Under Amount, or beside it when Date has its own row.
+  const calcOps = `<div class="calc-ops" role="group" aria-label="Calculate the amount">
+      ${[['+', 'Plus'], ['−', 'Minus'], ['×', 'Times'], ['÷', 'Divided by']].map(([op, name]) => `<button type="button" data-sact="op" data-op="${op}" aria-label="${name}">${op}</button>`).join('')}
+    </div>`;
   openSheet(`
   <form class="form tx-compact" id="tx-form">
     <h2>${esc(opts.title ?? `${tx ? 'Edit' : 'New'} ${t.type === 'income' ? 'Income' : 'Expense'}`)}</h2>
@@ -873,10 +885,11 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     <label class="field"><span>Note</span><input name="note" maxlength="80" value="${esc(t.note)}" placeholder="Optional" autocomplete="off" ${tx || opts.draft ? '' : 'autofocus'}>
       <small class="field-hint rule-hint" aria-live="polite">${firstMatch ? esc(`Filled in by the rule for “${firstMatch.text}”`) : ''}</small></label>
     <div class="pair">
-    <label class="field"><span>Amount (${esc(state.settings.currency)})</span>
-      <input name="amount" type="number" inputmode="decimal" step="0.01" required value="${esc(t.amount)}"></label>
-    ${opts.yearButtons ? '' : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
+    <label class="field"><span>Amount (${esc(state.settings.currency)}) <b class="calc-result" aria-live="polite"></b></span>
+      <input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="100" required value="${esc(t.amount)}"></label>
+    ${opts.yearButtons ? calcOps : `<label class="field"><span>Date</span><input name="date" type="date" required value="${esc(t.date)}"></label>`}
     </div>
+    ${opts.yearButtons ? '' : calcOps}
     ${opts.yearButtons ? `<div class="field"><label for="tx-date">Date <span class="label-hint">(− / + change the year)</span></label>
       <div class="date-year">
         <button type="button" class="year-btn" data-sact="year-down" aria-label="One year earlier">−</button>
@@ -903,7 +916,15 @@ function openTxForm(tx, type = 'expense', opts = {}) {
     </div>
   </form>`, {
     cancel: closeSheet,
+    // + − × ÷ under Amount: phone number pads do not have them.
+    op: (el) => {
+      const input = $('#tx-form').amount;
+      input.focus();
+      input.setRangeText(el.dataset.op, input.selectionStart, input.selectionEnd, 'end');
+      showCalc(input);
+    },
     input: (el) => {
+      if (el.name === 'amount') showCalc(el);
       if (el.name !== 'note') return;
       const match = L.matchRule(state.rules, el.value);
       const rule = match?.rule;
@@ -931,14 +952,18 @@ function openTxForm(tx, type = 'expense', opts = {}) {
           if (last) form.mainCategoryId.value = last.mainCategoryId;
         }
       }
+      if (el.name === 'amount' && L.isFormula(el.value)) { // leave the field: the formula becomes its result
+        const v = L.calcAmount(el.value);
+        if (Number.isFinite(v)) { el.value = v; showCalc(el); }
+      }
       if (el.name === 'deletable') $('#tx-form .yes-no').textContent = el.checked ? 'Yes' : 'No';
       if (el.name !== 'type') return;
       if (!opts.title) $('#tx-form h2').textContent = `${tx ? 'Edit' : 'New'} ${el.value === 'income' ? 'Income' : 'Expense'}`;
     },
     submit: (form) => {
       const fd = new FormData(form);
-      const amount = L.round2(parseFloat(fd.get('amount')));
-      if (!Number.isFinite(amount)) return toast('Enter an amount');
+      const amount = L.calcAmount(fd.get('amount'));
+      if (!Number.isFinite(amount)) { form.amount.focus(); return toast(L.isFormula(fd.get('amount')) ? 'Check the amount: the formula is not complete' : 'Enter an amount'); }
       const rec = {
         type: fd.get('type') === 'income' ? 'income' : 'expense',
         amount,

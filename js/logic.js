@@ -358,3 +358,38 @@ export function toCSV(txns, categories, { mainCategories = [], shops = [], payMe
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
+
+/**
+ * The value of an amount typed as a number or a simple formula: + - * / (also × ÷ −) and brackets, with
+ * * and / worked out first. NaN when it is empty, incomplete ("12+") or divides by zero. Never runs code.
+ */
+export function calcAmount(text) {
+  const s = String(text ?? '').replace(/\s+/g, '').replace(/[×xX]/g, '*').replace(/÷/g, '/').replace(/[−–]/g, '-')
+    .replace(/,(?=\d{3}(?!\d))/g, '') // 1,234.50
+    .replace(/,(?=\d{1,2}(?!\d))/g, '.'); // 12,50 from a keypad with a decimal comma
+  const tokens = s.match(/\d+\.?\d*|\.\d+|[-+*/()]/g) ?? [];
+  if (!tokens.length || tokens.join('') !== s) return NaN;
+  let i = 0;
+  const factor = () => {
+    const t = tokens[i++];
+    if (t === '-') return -factor();
+    if (t === '+') return factor();
+    if (t === '(') { const v = sum(); return tokens[i++] === ')' ? v : NaN; }
+    return t !== undefined && /[\d]/.test(t) ? Number(t) : NaN;
+  };
+  const product = () => {
+    let v = factor();
+    while (tokens[i] === '*' || tokens[i] === '/') { const op = tokens[i++]; const r = factor(); v = op === '*' ? v * r : v / r; }
+    return v;
+  };
+  const sum = () => {
+    let v = product();
+    while (tokens[i] === '+' || tokens[i] === '-') { const op = tokens[i++]; const r = product(); v = op === '+' ? v + r : v - r; }
+    return v;
+  };
+  const v = sum();
+  return i === tokens.length && Number.isFinite(v) ? round2(v) + 0 : NaN;
+}
+
+/** True when the text is more than a plain (possibly negative) number. */
+export const isFormula = (text) => /[-+*/×xX÷−–()]/.test(String(text ?? '').trim().replace(/^[-−–]/, ''));

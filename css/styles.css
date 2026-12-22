@@ -649,3 +649,10 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 /* Transactions: text search */
 .search-row { padding: 0 14px 6px; background: var(--bg); }
 .search-input { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 16px; }
+
+/* Transaction form: + − × ÷ for formulas in Amount */
+.calc-ops { display: flex; gap: 6px; width: calc(50% - 4px); margin: -2px 0 4px; }
+.calc-ops button { flex: 1; height: 28px; padding: 0; border-radius: 7px; background: var(--surface2); border: 1px solid var(--line); color: var(--text); font-size: 18px; line-height: 1; }
+.calc-result { color: var(--accent); }
+.pair > .calc-ops { flex: 1 1 0; align-self: flex-end; margin: 6px 0; }
+.pair > .calc-ops button { height: 38px; }
