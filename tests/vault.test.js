@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVault, keepVault, openEntries, sealEntry, unlockVault } from '../js/vault.js';
+import { createVault, formatINR, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from '../js/vault.js';
 import { mergeStates, stampChanges } from '../js/merge.js';
 
 const entry = (title, date = '2026-12-01') => ({ date, title, amount: 5000, notes: 'in the bank', category: 'Gold', main: 'Metals', createdAt: 1 });
@@ -41,4 +41,22 @@ test('restoring a backup keeps locked records it does not have', () => {
   const cur = [{ id: 'a', data: 'new', updatedAt: 5 }, { id: 'b', data: 'x', updatedAt: 1 }];
   assert.deepEqual(keepVault(cur, undefined), cur);
   assert.deepEqual(keepVault(cur, [{ id: 'a', data: 'old', updatedAt: 2 }, { id: 'z', data: 'z', updatedAt: 1 }]).map((r) => r.id + r.data).sort(), ['anew', 'bx', 'zz']);
+});
+
+test('amounts and totals in USD and INR', () => {
+  assert.deepEqual(inBoth(5000, undefined, 92.4), { usd: 5000, inr: 462000 }); // saved before currencies: USD
+  assert.deepEqual(inBoth(92400, 'INR', 92.4), { usd: 1000, inr: 92400 });
+  assert.deepEqual(inBoth(10, 'INR', undefined), { usd: null, inr: 10 });
+  const list = [{ amount: 5000 }, { amount: 92400, currency: 'INR' }, { amount: -500, currency: 'USD' }];
+  assert.deepEqual(totalBoth(list, 92.4), { usd: 5500, inr: 508200 });
+  assert.deepEqual(totalBoth(list, null), { usd: null, inr: null });
+  assert.equal(formatINR(508200), '₹5,08,200.00');
+  assert.equal(formatINR(-12345678.5), '-₹1,23,45,678.50');
+});
+
+test('the saved rate is not listed as an entry and the newest one is used', async () => {
+  const { session, record } = await createVault('pw', 'c');
+  const records = [record, await sealEntry(session, 'r1', { check: true, rate: 90, at: 1 }), await sealEntry(session, 'r2', { check: true, rate: 92.4, at: 2 }), await sealEntry(session, 'a', entry('A'))];
+  const res = await openEntries(session, records);
+  assert.deepEqual([res.entries.length, res.rate.rate, res.locked], [1, 92.4, 0]);
 });

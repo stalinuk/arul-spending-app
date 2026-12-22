@@ -7,7 +7,7 @@ import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } fr
 import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
-import { createVault, keepVault, openEntries, sealEntry, unlockVault } from './vault.js';
+import { createVault, formatINR, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from './vault.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -903,7 +903,9 @@ function settleCalc(input) {
 /** Shows what a formula in Amount comes to, next to the label. */
 function showCalc(input) {
   const v = L.isFormula(input.value) ? L.calcAmount(input.value) : NaN;
-  input.form.querySelector('.calc-result').textContent = Number.isFinite(v) ? `= ${money(v)}` : '';
+  const cur = input.form.currency?.value; // only the Assets form has one
+  const shown = cur === 'INR' ? formatINR : (cur ? usdText : money);
+  input.form.querySelector('.calc-result').textContent = Number.isFinite(v) ? `= ${shown(v)}` : '';
 }
 
 function openTxForm(tx, type = 'expense', opts = {}) {
@@ -1199,6 +1201,66 @@ async function refreshAssets() {
   if (ui.tab === 'assets') render();
 }
 
+// USD to INR: the day's rate from frankfurter.dev (a free service; only the two currency names are sent), or one typed in.
+const RATE_URL = 'https://api.frankfurter.dev/v2/rate/USD/INR';
+const RATE_MAX_AGE = 12 * 36e5;
+
+async function saveRate(open, rate) {
+  // "check" keeps older versions of the app from listing it as an asset.
+  const rec = await sealEntry(open.session, `rate-${open.session.salt}`, { check: true, at: Date.now(), ...rate });
+  if (assets !== open) return;
+  state.vault = [...state.vault.filter((r) => r.id !== rec.id), rec];
+  save();
+  await refreshAssets();
+}
+
+/** Gets today's rate. Returns false when it could not (offline); the last rate stays in use. */
+async function fetchRate() {
+  const open = assets;
+  try {
+    const res = await fetch(RATE_URL, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    const data = await res.json();
+    if (!res.ok || !(data.rate > 0)) return false;
+    if (assets === open) await saveRate(open, { rate: data.rate, date: String(data.date), manual: false });
+    return true;
+  } catch { return false; }
+}
+
+function refreshRate() {
+  const r = assets?.rate;
+  if (r && (r.manual || Date.now() - r.at < RATE_MAX_AGE)) return;
+  fetchRate().then((ok) => { if (!ok && assets && !assets.rate) toast('No exchange rate yet: tap “Set the rate” below'); });
+}
+
+function openRateForm() {
+  const r = assets.rate;
+  openSheet(`<form class="form" id="rate-form"><h2>USD to INR rate</h2>
+    <label class="field"><span>1 USD = how many INR (₹)</span><input name="rate" type="text" inputmode="decimal" autocomplete="off" maxlength="12" required value="${esc(r?.rate ?? '')}"></label>
+    <p class="field-hint">A rate you save stays until you change it. “Today’s rate” goes back to updating by itself.</p>
+    <button type="button" class="btn copy-wide" data-sact="today">Use today’s rate</button>
+    <div class="actions"><button type="button" class="btn" data-sact="cancel">Cancel</button><button type="submit" class="btn primary">Save</button></div></form>`, {
+    cancel: closeSheet,
+    today: async (el) => {
+      el.disabled = true;
+      const ok = await fetchRate();
+      el.disabled = false;
+      if (!el.isConnected || !assets) return;
+      if (ok) { closeSheet(); toast('Rate updated'); } else toast('Could not get the rate. Check your connection.');
+    },
+    submit: async (form) => {
+      const rate = Number(form.rate.value.trim().replace(',', '.'));
+      if (!(rate > 0) || !Number.isFinite(rate)) return toast('Enter a rate, e.g. 92.40');
+      const open = assets;
+      closeSheet();
+      if (open) await saveRate(open, { rate, date: L.toISO(new Date()), manual: true });
+    },
+  });
+}
+
+const usdText = (n) => (n === null ? '$ —' : L.formatMoney(n, '$'));
+const inrText = (n) => (n === null ? '₹ —' : formatINR(n));
+const bothText = (v) => `<span class="${(v.usd ?? v.inr) < 0 ? 'neg' : ''}">${usdText(v.usd)}</span><small>${inrText(v.inr)}</small>`;
+
 function askAssets() {
   if (assets || sheet.open) return;
   const isNew = !state.vault.length;
@@ -1237,6 +1299,7 @@ function askAssets() {
       closeSheet();
       ui.tab = 'assets';
       render();
+      refreshRate();
       $('#screen').scrollTop = 0;
       if (assetDraft) { const d = assetDraft; assetDraft = null; openAssetForm(assets.entries.find((e) => e.id === d.id), d); }
     },
@@ -1246,7 +1309,7 @@ function askAssets() {
 function renderAssets() {
   if (assets.sig !== vaultSig()) refreshAssets();
   const list = assets.entries;
-  const total = L.round2(list.reduce((n, e) => n + e.amount, 0));
+  const r = assets.rate;
   return `
   <header class="bar">
     <button class="link" data-act="assets-close">‹ Close</button>
@@ -1258,14 +1321,16 @@ function renderAssets() {
       <span class="row-main"><span class="row-title">${esc(e.title)}</span>
         <span class="row-sub">${esc([L.formatDateLong(e.date), e.main, e.category].filter(Boolean).join(' · '))}</span>
         ${e.notes ? `<span class="row-sub">${esc(e.notes.replace(/\s+/g, ' '))}</span>` : ''}</span>
-      <span class="row-amount ${e.amount < 0 ? 'neg' : ''}">${money(e.amount)}</span>
+      <span class="row-amount both">${bothText(inBoth(e.amount, e.currency, r?.rate))}</span>
       <span class="chev" aria-hidden="true">›</span></button></li>`).join('') || '<li class="empty">Nothing here yet. Tap + to add one.</li>'}
   </ul>
-  ${list.length ? `<div class="asset-total"><span>Total</span><span class="${total < 0 ? 'neg' : ''}">${money(total)}</span></div>` : ''}`;
+  ${list.length ? `<div class="asset-total"><span>Total</span><span class="both">${bothText(totalBoth(list, r?.rate))}</span></div>` : ''}
+  <p class="list-note">${r ? `1 USD = ${formatINR(r.rate)} · ${r.manual ? 'set by you' : esc(L.formatDateLong(r.date))}` : 'No exchange rate yet'}
+    <button class="link small" data-act="asset-rate">${r ? 'Change' : 'Set the rate'}</button></p>`;
 }
 
 function openAssetForm(entry, draft) {
-  const v = { date: L.toISO(new Date()), title: '', amount: '', category: '', main: '', notes: '', ...entry, ...draft };
+  const v = { date: L.toISO(new Date()), title: '', amount: '', currency: 'USD', category: '', main: '', notes: '', ...entry, ...draft };
   const names = (key) => [...new Set(assets.entries.map((e) => e[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const pick = (name, label) => `<label class="field"><span>${label}</span><input name="${name}" maxlength="40" value="${esc(v[name])}" list="asset-${name}" autocomplete="off" placeholder="Type or choose">
     <datalist id="asset-${name}">${names(name).map((n) => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>`;
@@ -1273,11 +1338,13 @@ function openAssetForm(entry, draft) {
     <h2>${entry ? 'Edit' : 'New'} Asset</h2>
     <label class="field"><span>Transaction Title</span><input name="title" maxlength="80" required value="${esc(v.title)}" autocomplete="off" ${entry ? '' : 'autofocus'}></label>
     <div class="pair">
-    <label class="field"><span>Amount (${esc(state.settings.currency)}) <b class="calc-result" aria-live="polite"></b></span>
+    <label class="field"><span>Amount <b class="calc-result" aria-live="polite"></b></span>
       <input name="amount" type="text" inputmode="decimal" autocomplete="off" maxlength="100" required value="${esc(v.amount)}"></label>
-    <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(v.date)}"></label>
+    <label class="field"><span>Currency</span><select name="currency">
+      ${[['USD', '$ USD'], ['INR', '₹ INR']].map(([c, name]) => `<option value="${c}" ${v.currency === c ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
     </div>
     ${CALC_OPS}
+    <label class="field"><span>Date</span><input name="date" type="date" required value="${esc(v.date)}"></label>
     <div class="pair">${pick('category', 'Asset Category')}${pick('main', 'Asset Main Category')}</div>
     <label class="field"><span>Notes</span><textarea name="notes" rows="3" maxlength="1000" placeholder="Optional">${esc(v.notes)}</textarea></label>
     <div class="actions">
@@ -1304,7 +1371,7 @@ function openAssetForm(entry, draft) {
       btn.disabled = true;
       const id = entry?.id ?? L.uid();
       const rec = await sealEntry(assets.session, id, {
-        date: form.date.value, title: text('title'), amount, notes: text('notes'), category: text('category'), main: text('main'),
+        date: form.date.value, title: text('title'), amount, currency: form.currency.value, notes: text('notes'), category: text('category'), main: text('main'),
         createdAt: entry?.createdAt ?? Date.now(),
       });
       const i = state.vault.findIndex((r) => r.id === id);
@@ -2087,6 +2154,7 @@ const actions = {
   'upload-stmt': () => $('#stmt-file').click(),
   rules: showRules,
   'assets-close': () => { ui.tab = 'settings'; render(); },
+  'asset-rate': () => { if (assets) openRateForm(); },
   'asset-add': () => openAssetForm(),
   'asset-edit': (el) => { const e = assets?.entries.find((x) => x.id === el.dataset.id); if (e) openAssetForm(e); },
   'rules-back': () => { ui.tab = 'settings'; render(); },
