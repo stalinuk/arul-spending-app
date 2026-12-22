@@ -25,7 +25,9 @@ const LISTS = {
 };
 const LIST_KEYS = Object.keys(LISTS);
 const THEME_LABELS = { auto: 'Auto', light: 'Light', dark: 'Dark' };
-const COLOR_LABELS = { classic: '🟠 Classic', ocean: '🔵 Ocean', berry: '🟣 Berry', rainbow: '🌈 Rainbow' }; // colours: css/styles.css
+const COLOR_LABELS = { classic: '🟠 Classic', ocean: '🔵 Ocean', berry: '🟣 Berry', rainbow: '🌈 Rainbow',
+  christmas: '🎄 Christmas', snow: '❄️ Snow', winter: '⛄ Winter', summer: '☀️ Summer', fall: '🍂 Fall' }; // colours: css/styles.css
+const MULTI_THEMES = ['rainbow', 'christmas', 'snow', 'winter', 'summer', 'fall']; // every row in its own colour
 const SIZE_LABELS = { small: 'Small', normal: 'Normal', large: 'Large', xlarge: 'Extra large' };
 const FONT_LABELS = { chalk: 'Chalk', standard: 'Standard' };
 const SORT_LABELS = {
@@ -206,6 +208,7 @@ function applyTheme() {
   const set = (key, value, usual) => { if (value === usual) delete root[key]; else root[key] = value; };
   set('theme', theme, 'auto');
   set('color', colorTheme, 'classic');
+  set('multi', MULTI_THEMES.includes(colorTheme) ? '1' : '', '');
   set('size', fontSize, 'normal');
 }
 
@@ -2120,7 +2123,7 @@ function openHelp() {
       <li><b>+ Expense</b> and <b>+ Income</b> add a transaction; use <b>Comments</b> for any longer details. Tap any transaction to edit or delete it; its <b>Copy to next month</b> button adds the same transaction a month later (you can change it before saving).</li>
       <li>On <b>Transactions</b>, the two dropdowns show only one <b>Main Category</b>, one <b>Category</b>, or both together.</li>
       <li><b>Reports</b> (📊, or turn your phone sideways) show charts and tables by category and cash flow. Switch between Week, Month, Quarter, Year and All at the top of Reports; it does not change the Spending screen.</li>
-      <li><b>Settings → Theme</b> changes the colours (Classic, Ocean, Berry or Rainbow; each works with Dark Mode), and <b>Font Size</b> makes the text smaller or larger.</li>
+      <li><b>Settings → Theme</b> changes the colours (Classic, Ocean, Berry, Rainbow, Christmas, Snow, Winter, Summer or Fall; each works with Dark Mode), and <b>Font Size</b> makes the text smaller or larger.</li>
       <li>Turn on <b>Budget Mode</b> in Settings, then give categories a monthly spending budget to track what is left.</li>
       <li>Everything is stored on this device. Turn on <b>Settings → GitHub Sync</b> to see the same data on your other devices, and use <b>Download backup</b> to keep a copy.</li>
     </ul>

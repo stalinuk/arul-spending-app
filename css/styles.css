@@ -717,19 +717,21 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
 .tx-compact .field input, .tx-compact .field select { height: calc(38px * max(var(--fs), 1)); line-height: calc(22px * max(var(--fs), 1)); }
 .icon-btn { font-size: calc(16px * min(var(--fs), 1.08)); } /* fixed circles */
 
-/* ---------- Rainbow theme: every row, field, tab and button takes the next colour ---------- */
+/* ---------- Many-colour themes (Rainbow, Christmas, Snow…): every row, field, tab and button takes the next of 7 colours ----------
+   js/app.js sets data-multi on the page for these. To add one: its colours here, and its name in COLOR_LABELS and MULTI_THEMES. */
 /* --l*: deep colours (readable on light tints, and under white text); --d*: bright ones for dark backgrounds.
    --r* is the set for the current mode, --t* its tints; --rc / --rt are an element's own text colour and tint. */
 
+/* Rainbow */
 :root[data-color="rainbow"] {
   --bg: #fdf9ff; --surface: #ffffff; --surface2: #ece6f5; --text: #2b2138; --muted: #665a75; --line: #d9cfe6;
-  --accent: #4a3fc0; --green: #17692b; --red: #b3261e; --rc: var(--text); --rt: var(--surface);
+  --accent: #4a3fc0; --green: #17692b; --red: #b3261e;
   --l1: #b3261e; --l2: #a04400; --l3: #755600; --l4: #1c6b32; --l5: #0b5fb0; --l6: #4a3fc0; --l7: #8a2aa6;
   --d1: #ff9a94; --d2: #ffb066; --d3: #f5dc5a; --d4: #7fe092; --d5: #7cc0ff; --d6: #b7b0ff; --d7: #eb9bff;
   --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
   --t1: #ffe3e1; --t2: #ffe9d2; --t3: #fff6c9; --t4: #dcf6e0; --t5: #dcecff; --t6: #e8e6ff; --t7: #f9e4fc;
-  --rainbow: linear-gradient(90deg, #ff4d4d, #ff9a1f, #f2d01c, #35c759, #2f9bff, #6a5cff, #c24bea);
-  --rainbow-deep: linear-gradient(90deg, var(--l1), var(--l2), var(--l3), var(--l4), var(--l5), var(--l6), var(--l7));
+  --strip: linear-gradient(90deg, #ff4d4d, #ff9a1f, #f2d01c, #35c759, #2f9bff, #6a5cff, #c24bea);
+  --board-bg: linear-gradient(170deg, #4a1520, #48290f, #3c360d, #143d20, #10305a, #26215e, #451650);
 }
 @media (prefers-color-scheme: dark) {
   :root[data-color="rainbow"]:not([data-theme="light"]) {
@@ -746,128 +748,270 @@ body.is-dragging { user-select: none; -webkit-user-select: none; cursor: grabbin
   --t1: #3b1f21; --t2: #3b2a18; --t3: #37321a; --t4: #1b3522; --t5: #1a2e44; --t6: #27254a; --t7: #3a2142;
 }
 
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+1) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+2) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+3) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+4) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+5) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+6) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+7) { --rc: var(--r7); --rt: var(--t7); }
+/* Christmas */
+:root[data-color="christmas"] {
+  --bg: #fcf8f8; --surface: #ffffff; --surface2: #f2e5e3; --text: #341b19; --muted: #6a504d; --line: #e2cdcb;
+  --accent: var(--l2); --green: #17692b; --red: #b3261e;
+  --l1: #bb1b25; --l2: #1d723c; --l3: #815d08; --l4: #b22a5c; --l5: #1a705e; --l6: #a14b12; --l7: #396f27;
+  --d1: #f8838b; --d2: #6ae798; --d3: #fbc956; --d4: #ed87ac; --d5: #68e9cf; --d6: #fb9856; --d7: #8fda76;
+  --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
+  --t1: #fddee0; --t2: #e1f9ea; --t3: #fef4dc; --t4: #fae0ea; --t5: #e0faf5; --t6: #feeadd; --t7: #e8f7e3;
+  --strip: linear-gradient(90deg, #d4232f, #1f9d4d, #f2c230, #d4232f, #1f9d4d, #f2c230, #d4232f);
+  --board-bg: linear-gradient(170deg, #561019, #4a1a14, #123c22, #0e3626, #3d300c, #4c1220);
+  --deco: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27 font-size=%2726%27 opacity=%27.2%27%3E%3Ctext x=%2714%27 y=%2740%27%3E%F0%9F%8E%84%3C/text%3E%3Ctext x=%27104%27 y=%2774%27%3E%E2%AD%90%3C/text%3E%3Ctext x=%2758%27 y=%27122%27%3E%F0%9F%8E%81%3C/text%3E%3Ctext x=%27142%27 y=%27168%27%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-color="christmas"]:not([data-theme="light"]) {
+    --bg: #1d1211; --surface: #301e1d; --surface2: #492e2c; --text: #f9f1f1; --muted: #c9b3b1; --line: #593936;
+    --accent: var(--d2); --green: #6fe087; --red: #ff9a94;
+    --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+    --t1: #3f1d1f; --t2: #203c2a; --t3: #42361a; --t4: #3c202a; --t5: #203c36; --t6: #402a1c; --t7: #283923;
+  }
+}
+:root[data-color="christmas"][data-theme="dark"] {
+  --bg: #1d1211; --surface: #301e1d; --surface2: #492e2c; --text: #f9f1f1; --muted: #c9b3b1; --line: #593936;
+  --accent: var(--d2); --green: #6fe087; --red: #ff9a94;
+  --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+  --t1: #3f1d1f; --t2: #203c2a; --t3: #42361a; --t4: #3c202a; --t5: #203c36; --t6: #402a1c; --t7: #283923;
+}
+
+/* Snow */
+:root[data-color="snow"] {
+  --bg: #f8fafc; --surface: #ffffff; --surface2: #e3ebf2; --text: #192734; --muted: #4d5d6a; --line: #cbd7e2;
+  --accent: var(--l1); --green: #17692b; --red: #b3261e;
+  --l1: #2767a7; --l2: #186f81; --l3: #3f55ab; --l4: #2e7067; --l5: #5444a7; --l6: #4b687f; --l7: #7d509b;
+  --d1: #77b1eb; --d2: #62d7ef; --d3: #9caae2; --d4: #7dd4c8; --d5: #afa5e1; --d6: #94b1c7; --d7: #c1a1d5;
+  --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
+  --t1: #e9f2fb; --t2: #e8f9fc; --t3: #eceef9; --t4: #ecf8f7; --t5: #eeecf8; --t6: #eef3f6; --t7: #f3eef7;
+  --strip: linear-gradient(90deg, #9bd8f7, #6bb8ea, #a9c4f5, #74d9e2, #b9b5f2, #8fb4d6, #9bd8f7);
+  --board-bg: linear-gradient(170deg, #17304a, #183a51, #1d3552, #242f55, #18364c);
+  --deco: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27 font-size=%2726%27 opacity=%27.2%27%3E%3Ctext x=%2714%27 y=%2740%27%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3Ctext x=%27104%27 y=%2774%27%3E%F0%9F%8C%A8%EF%B8%8F%3C/text%3E%3Ctext x=%2758%27 y=%27122%27%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3Ctext x=%27142%27 y=%27168%27%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-color="snow"]:not([data-theme="light"]) {
+    --bg: #11171d; --surface: #1d2730; --surface2: #2c3c49; --text: #f1f5f9; --muted: #b1bdc9; --line: #364959;
+    --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+    --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+    --t1: #202e3c; --t2: #1e383e; --t3: #232838; --t4: #243835; --t5: #272438; --t6: #282f34; --t7: #2f2735;
+  }
+}
+:root[data-color="snow"][data-theme="dark"] {
+  --bg: #11171d; --surface: #1d2730; --surface2: #2c3c49; --text: #f1f5f9; --muted: #b1bdc9; --line: #364959;
+  --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+  --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+  --t1: #202e3c; --t2: #1e383e; --t3: #232838; --t4: #243835; --t5: #272438; --t6: #282f34; --t7: #2f2735;
+}
+
+/* Winter */
+:root[data-color="winter"] {
+  --bg: #f8f9fc; --surface: #ffffff; --surface2: #e3e8f2; --text: #192134; --muted: #4d566a; --line: #cbd2e2;
+  --accent: var(--l1); --green: #17692b; --red: #b3261e;
+  --l1: #2856c3; --l2: #136d76; --l3: #923e98; --l4: #ab2e53; --l5: #237057; --l6: #276893; --l7: #5938b2;
+  --d1: #86a6f1; --d2: #5de4f3; --d3: #d590da; --d4: #ea8aa7; --d5: #72deba; --d6: #6eb5e5; --d7: #ae9ae8;
+  --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
+  --t1: #dbe4fa; --t2: #daf8fb; --t3: #f3e1f4; --t4: #f8dde5; --t5: #def7ef; --t6: #ddedf8; --t7: #e5def7;
+  --strip: linear-gradient(90deg, #1f3f8f, #138a99, #8b3f96, #b02a55, #1f8a66, #2f7fb5, #5a45b0);
+  --board-bg: linear-gradient(170deg, #0e1c3d, #0c2d3b, #2a173f, #38132a, #0f2e29, #141f42);
+  --deco: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27 font-size=%2726%27 opacity=%27.2%27%3E%3Ctext x=%2714%27 y=%2740%27%3E%E2%9B%84%3C/text%3E%3Ctext x=%27104%27 y=%2774%27%3E%F0%9F%A7%A3%3C/text%3E%3Ctext x=%2758%27 y=%27122%27%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3Ctext x=%27142%27 y=%27168%27%3E%F0%9F%A7%A4%3C/text%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-color="winter"]:not([data-theme="light"]) {
+    --bg: #11141d; --surface: #1d2230; --surface2: #2c3549; --text: #f1f3f9; --muted: #b1b8c9; --line: #364059;
+    --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+    --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+    --t1: #1f283d; --t2: #1d3b3e; --t3: #362438; --t4: #3b2129; --t5: #223a32; --t6: #21313b; --t7: #28223a;
+  }
+}
+:root[data-color="winter"][data-theme="dark"] {
+  --bg: #11141d; --surface: #1d2230; --surface2: #2c3549; --text: #f1f3f9; --muted: #b1b8c9; --line: #364059;
+  --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+  --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+  --t1: #1f283d; --t2: #1d3b3e; --t3: #362438; --t4: #3b2129; --t5: #223a32; --t6: #21313b; --t7: #28223a;
+}
+
+/* Summer */
+:root[data-color="summer"] {
+  --bg: #f8fbfc; --surface: #ffffff; --surface2: #e3eff2; --text: #192f34; --muted: #4d666a; --line: #cbdee2;
+  --accent: var(--l3); --green: #17692b; --red: #b3261e;
+  --l1: #b6250f; --l2: #826105; --l3: #0c727d; --l4: #3f721d; --l5: #b11865; --l6: #9f4e07; --l7: #0d65a8;
+  --d1: #fc9b8d; --d2: #fbcf56; --d3: #56eafb; --d4: #9ce76a; --d5: #fa96c8; --d6: #fba356; --d7: #6abcfb;
+  --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
+  --t1: #fedcd7; --t2: #fef4d7; --t3: #d7fafe; --t4: #e8f9dd; --t5: #fcd9eb; --t6: #fee9d7; --t7: #d7edfe;
+  --strip: linear-gradient(90deg, #ff6b57, #ffc72e, #19c3d1, #7ed348, #ff5fa2, #ff9736, #38a9f8);
+  --board-bg: linear-gradient(170deg, #0a3a50, #0a4549, #3f3509, #4a270e, #4c1a31, #0c3556);
+  --deco: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27 font-size=%2726%27 opacity=%27.2%27%3E%3Ctext x=%2714%27 y=%2740%27%3E%E2%98%80%EF%B8%8F%3C/text%3E%3Ctext x=%27104%27 y=%2774%27%3E%F0%9F%8C%B4%3C/text%3E%3Ctext x=%2758%27 y=%27122%27%3E%F0%9F%8D%89%3C/text%3E%3Ctext x=%27142%27 y=%27168%27%3E%F0%9F%8F%96%EF%B8%8F%3C/text%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-color="summer"]:not([data-theme="light"]) {
+    --bg: #111b1d; --surface: #1d2d30; --surface2: #2c4449; --text: #f1f8f9; --muted: #b1c5c9; --line: #365359;
+    --accent: var(--d3); --green: #6fe087; --red: #ff9a94;
+    --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+    --t1: #41201a; --t2: #433819; --t3: #1b3d41; --t4: #2b3c20; --t5: #3f1c2e; --t6: #432c19; --t7: #1a3142;
+  }
+}
+:root[data-color="summer"][data-theme="dark"] {
+  --bg: #111b1d; --surface: #1d2d30; --surface2: #2c4449; --text: #f1f8f9; --muted: #b1c5c9; --line: #365359;
+  --accent: var(--d3); --green: #6fe087; --red: #ff9a94;
+  --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+  --t1: #41201a; --t2: #433819; --t3: #1b3d41; --t4: #2b3c20; --t5: #3f1c2e; --t6: #432c19; --t7: #1a3142;
+}
+
+/* Fall */
+:root[data-color="fall"] {
+  --bg: #fcfaf8; --surface: #ffffff; --surface2: #f2eae3; --text: #342519; --muted: #6a5b4d; --line: #e2d5cb;
+  --accent: var(--l1); --green: #17692b; --red: #b3261e;
+  --l1: #a1430c; --l2: #ae2a21; --l3: #80600a; --l4: #5a6d24; --l5: #845933; --l6: #8e4673; --l7: #3b6d43;
+  --d1: #fb975d; --d2: #f49790; --d3: #fbcf56; --d4: #c1dc74; --d5: #d7a77c; --d6: #d7a0c3; --d7: #89c893;
+  --r1: var(--l1); --r2: var(--l2); --r3: var(--l3); --r4: var(--l4); --r5: var(--l5); --r6: var(--l6); --r7: var(--l7);
+  --t1: #fee2d2; --t2: #fad8d6; --t3: #fef2d2; --t4: #eef5db; --t5: #f4e7dc; --t6: #f1dfea; --t7: #e0f0e3;
+  --strip: linear-gradient(90deg, #e8701a, #c23a2b, #e0a81c, #8a9a2b, #9a6238, #8c3f70, #4f8a57);
+  --board-bg: linear-gradient(170deg, #43200e, #461813, #3b2d0c, #2a300f, #36220f, #371730);
+  --deco: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%27180%27 height=%27180%27 font-size=%2726%27 opacity=%27.2%27%3E%3Ctext x=%2714%27 y=%2740%27%3E%F0%9F%8D%82%3C/text%3E%3Ctext x=%27104%27 y=%2774%27%3E%F0%9F%8D%81%3C/text%3E%3Ctext x=%2758%27 y=%27122%27%3E%F0%9F%8E%83%3C/text%3E%3Ctext x=%27142%27 y=%27168%27%3E%F0%9F%8D%82%3C/text%3E%3C/svg%3E");
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-color="fall"]:not([data-theme="light"]) {
+    --bg: #1d1711; --surface: #30261d; --surface2: #493a2c; --text: #f9f5f1; --muted: #c9bcb1; --line: #594636;
+    --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+    --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+    --t1: #42291a; --t2: #3e201e; --t3: #42371a; --t4: #333922; --t5: #382d24; --t6: #362630; --t7: #273529;
+  }
+}
+:root[data-color="fall"][data-theme="dark"] {
+  --bg: #1d1711; --surface: #30261d; --surface2: #493a2c; --text: #f9f5f1; --muted: #c9bcb1; --line: #594636;
+  --accent: var(--d1); --green: #6fe087; --red: #ff9a94;
+  --r1: var(--d1); --r2: var(--d2); --r3: var(--d3); --r4: var(--d4); --r5: var(--d5); --r6: var(--d6); --r7: var(--d7);
+  --t1: #42291a; --t2: #3e201e; --t3: #42371a; --t4: #333922; --t5: #382d24; --t6: #362630; --t7: #273529;
+}
+
+/* ---------- Shared by all of them ---------- */
+:root[data-multi] {
+  --rc: var(--text); --rt: var(--surface);
+  --strip-deep: linear-gradient(90deg, var(--l1), var(--l2), var(--l3), var(--l4), var(--l5), var(--l6), var(--l7));
+}
+
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+1) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+2) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+3) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+4) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+5) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+6) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] :is(.list > li, .set-row, .choice, .tab, .seg > *, .rep-table tbody tr, .calc-ops > *, .form > *, .login-card > *, .acc-list li, .help li, .steps li, .import-summary > li, .filter-row > *, .pie-legend li, .settings > *):nth-child(7n+7) { --rc: var(--r7); --rt: var(--t7); }
 /* Two boxes side by side: the second one is a few colours further on. */
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+1) > :nth-child(2) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+2) > :nth-child(2) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+3) > :nth-child(2) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+4) > :nth-child(2) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+5) > :nth-child(2) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+6) > :nth-child(2) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .form > .pair:nth-child(7n+7) > :nth-child(2) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .form > .pair:nth-child(7n+1) > :nth-child(2) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .form > .pair:nth-child(7n+2) > :nth-child(2) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .form > .pair:nth-child(7n+3) > :nth-child(2) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .form > .pair:nth-child(7n+4) > :nth-child(2) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .form > .pair:nth-child(7n+5) > :nth-child(2) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .form > .pair:nth-child(7n+6) > :nth-child(2) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .form > .pair:nth-child(7n+7) > :nth-child(2) { --rc: var(--r3); --rt: var(--t3); }
 /* Settings: each section carries on from the colour the one above ended with. */
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(4) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+1) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+2) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+3) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+4) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+5) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+6) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(6) > :nth-child(7n+7) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(8) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+1) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+2) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+3) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+4) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+5) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+6) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(10) > :nth-child(7n+7) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(12) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+1) { --rc: var(--r6); --rt: var(--t6); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+2) { --rc: var(--r7); --rt: var(--t7); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+3) { --rc: var(--r1); --rt: var(--t1); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+4) { --rc: var(--r2); --rt: var(--t2); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+5) { --rc: var(--r3); --rt: var(--t3); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+6) { --rc: var(--r4); --rt: var(--t4); }
-:root[data-color="rainbow"] .settings > .group:nth-child(14) > :nth-child(7n+7) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(4) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+1) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+2) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+3) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+4) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+5) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+6) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(6) > :nth-child(7n+7) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(8) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+1) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+2) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+3) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+4) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+5) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+6) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(10) > :nth-child(7n+7) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+1) { --rc: var(--r5); --rt: var(--t5); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+2) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+3) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+4) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+5) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+6) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(12) > :nth-child(7n+7) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+1) { --rc: var(--r6); --rt: var(--t6); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+2) { --rc: var(--r7); --rt: var(--t7); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+3) { --rc: var(--r1); --rt: var(--t1); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+4) { --rc: var(--r2); --rt: var(--t2); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+5) { --rc: var(--r3); --rt: var(--t3); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+6) { --rc: var(--r4); --rt: var(--t4); }
+:root[data-multi] .settings > .group:nth-child(14) > :nth-child(7n+7) { --rc: var(--r5); --rt: var(--t5); }
 /* The Spending board is dark in both modes. */
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+1) { --rc: var(--d1); --rt: var(--t1); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+2) { --rc: var(--d2); --rt: var(--t2); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+3) { --rc: var(--d3); --rt: var(--t3); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+4) { --rc: var(--d4); --rt: var(--t4); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+5) { --rc: var(--d5); --rt: var(--t5); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+6) { --rc: var(--d6); --rt: var(--t6); }
-:root[data-color="rainbow"] .board > .board-row:nth-child(7n+7) { --rc: var(--d7); --rt: var(--t7); }
+:root[data-multi] .board > .board-row:nth-child(7n+1) { --rc: var(--d1); --rt: var(--t1); }
+:root[data-multi] .board > .board-row:nth-child(7n+2) { --rc: var(--d2); --rt: var(--t2); }
+:root[data-multi] .board > .board-row:nth-child(7n+3) { --rc: var(--d3); --rt: var(--t3); }
+:root[data-multi] .board > .board-row:nth-child(7n+4) { --rc: var(--d4); --rt: var(--t4); }
+:root[data-multi] .board > .board-row:nth-child(7n+5) { --rc: var(--d5); --rt: var(--t5); }
+:root[data-multi] .board > .board-row:nth-child(7n+6) { --rc: var(--d6); --rt: var(--t6); }
+:root[data-multi] .board > .board-row:nth-child(7n+7) { --rc: var(--d7); --rt: var(--t7); }
 
 /* Rows */
-:root[data-color="rainbow"] .list > li:not(.empty) { background: var(--rt); border-bottom-color: var(--surface); box-shadow: inset 4px 0 0 var(--rc); }
-:root[data-color="rainbow"] :is(.row-title, .row-sub, .row-comment, .chev, .both small) { color: var(--rc); }
-:root[data-color="rainbow"] .row-title { font-weight: 600; }
-:root[data-color="rainbow"] .set-row { background: var(--rt); color: var(--rc); box-shadow: inset 4px 0 0 var(--rc); }
-:root[data-color="rainbow"] .set-row :is(small, .val) { color: var(--rc); }
-:root[data-color="rainbow"] .set-row.danger, :root[data-color="rainbow"] .set-row.danger :is(small, .val) { color: var(--red); }
-:root[data-color="rainbow"] .settings h2 { color: var(--rc); font-weight: 700; }
-:root[data-color="rainbow"] .choice { background: var(--rt); color: var(--rc); }
-:root[data-color="rainbow"] .choice small { color: var(--rc); }
-:root[data-color="rainbow"] .choice.on { font-weight: 700; box-shadow: inset 5px 0 0 var(--rc); }
-:root[data-color="rainbow"] .acc-list li, :root[data-color="rainbow"] .import-summary > li { background: var(--rt); color: var(--rc); }
-:root[data-color="rainbow"] :is(.help, .steps, .pie-legend) li { color: var(--rc); }
-:root[data-color="rainbow"] .rep-table tbody tr { background: var(--rt); color: var(--rc); }
-:root[data-color="rainbow"] .rep-table thead { background: var(--rainbow-deep); }
-:root[data-color="rainbow"] .rep-table thead th { color: #fff; }
-:root[data-color="rainbow"] .asset-total { background: linear-gradient(90deg, var(--t1), var(--t2), var(--t3), var(--t4), var(--t5), var(--t6), var(--t7)); }
-:root[data-color="rainbow"] .asset-bar i { background: var(--rc); }
+:root[data-multi] .list > li:not(.empty) { background: var(--rt); border-bottom-color: var(--surface); box-shadow: inset 4px 0 0 var(--rc); }
+:root[data-multi] :is(.row-title, .row-sub, .row-comment, .chev, .both small) { color: var(--rc); }
+:root[data-multi] .row-title { font-weight: 600; }
+:root[data-multi] .set-row { background: var(--rt); color: var(--rc); box-shadow: inset 4px 0 0 var(--rc); }
+:root[data-multi] .set-row :is(small, .val) { color: var(--rc); }
+:root[data-multi] .set-row.danger, :root[data-multi] .set-row.danger :is(small, .val) { color: var(--red); }
+:root[data-multi] .settings h2 { color: var(--rc); font-weight: 700; }
+:root[data-multi] .choice { background: var(--rt); color: var(--rc); }
+:root[data-multi] .choice small { color: var(--rc); }
+:root[data-multi] .choice.on { font-weight: 700; box-shadow: inset 5px 0 0 var(--rc); }
+:root[data-multi] .acc-list li, :root[data-multi] .import-summary > li { background: var(--rt); color: var(--rc); }
+:root[data-multi] :is(.help, .steps, .pie-legend) li { color: var(--rc); }
+:root[data-multi] .rep-table tbody tr { background: var(--rt); color: var(--rc); }
+:root[data-multi] .rep-table thead { background: var(--strip-deep); }
+:root[data-multi] .rep-table thead th { color: #fff; }
+:root[data-multi] .asset-total { background: linear-gradient(90deg, var(--t1), var(--t2), var(--t3), var(--t4), var(--t5), var(--t6), var(--t7)); }
+:root[data-multi] .asset-bar i { background: var(--rc); }
 
 /* Headers, tabs and switches between views */
-:root[data-color="rainbow"] .bar { border-bottom: 3px solid; border-image: var(--rainbow) 1; }
-:root[data-color="rainbow"] .tabbar { border-top: 3px solid; border-image: var(--rainbow) 1; }
-:root[data-color="rainbow"] .title, :root[data-color="rainbow"] .form h2, :root[data-color="rainbow"] .login-card h1 {
+:root[data-multi] .bar { border-bottom: 3px solid; border-image: var(--strip) 1; }
+:root[data-multi] .tabbar { border-top: 3px solid; border-image: var(--strip) 1; }
+:root[data-multi] .title, :root[data-multi] .form h2, :root[data-multi] .login-card h1 {
   background: linear-gradient(90deg, var(--r1), var(--r2), var(--r3), var(--r4), var(--r5), var(--r6), var(--r7));
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-:root[data-color="rainbow"] .form h2, :root[data-color="rainbow"] .login-card h1 { width: fit-content; margin-left: auto; margin-right: auto; }
-:root[data-color="rainbow"] .tab { color: var(--rc); }
-:root[data-color="rainbow"] .tab-icon { filter: none; opacity: .8; }
-:root[data-color="rainbow"] .tab.active { background: var(--rt); font-weight: 700; box-shadow: inset 0 3px 0 var(--rc); }
-:root[data-color="rainbow"] .tab.active .tab-icon { opacity: 1; }
-:root[data-color="rainbow"] .seg > button, :root[data-color="rainbow"] .seg > label > span { color: var(--rc); }
-:root[data-color="rainbow"] .seg > .on, :root[data-color="rainbow"] .seg input:checked + span { background: var(--rc); color: var(--surface); }
-:root[data-color="rainbow"] .period-btn { border: 2px solid var(--r5); color: var(--r5); }
-:root[data-color="rainbow"] .tx-count, :root[data-color="rainbow"] .tx-count b { color: var(--r6); }
-:root[data-color="rainbow"] .search-input { border-color: var(--r4); background: var(--t4); }
-:root[data-color="rainbow"] .filter-select { color: var(--rc); border-color: var(--rc); background: var(--rt); }
+:root[data-multi] .form h2, :root[data-multi] .login-card h1 { width: fit-content; margin-left: auto; margin-right: auto; }
+:root[data-multi] .tab { color: var(--rc); }
+:root[data-multi] .tab-icon { filter: none; opacity: .8; }
+:root[data-multi] .tab.active { background: var(--rt); font-weight: 700; box-shadow: inset 0 3px 0 var(--rc); }
+:root[data-multi] .tab.active .tab-icon { opacity: 1; }
+:root[data-multi] .seg > button, :root[data-multi] .seg > label > span { color: var(--rc); }
+:root[data-multi] .seg > .on, :root[data-multi] .seg input:checked + span { background: var(--rc); color: var(--surface); }
+:root[data-multi] .period-btn { border: 2px solid var(--r5); color: var(--r5); }
+:root[data-multi] .tx-count, :root[data-multi] .tx-count b { color: var(--r6); }
+:root[data-multi] .search-input { border-color: var(--r4); background: var(--t4); }
+:root[data-multi] .filter-select { color: var(--rc); border-color: var(--rc); background: var(--rt); }
 
 /* Forms */
-:root[data-color="rainbow"] .sheet { padding-top: 6px; background: var(--rainbow) top / 100% 6px no-repeat var(--bg); }
-:root[data-color="rainbow"] .field > span, :root[data-color="rainbow"] .field > label, :root[data-color="rainbow"] .check-row, :root[data-color="rainbow"] .check { color: var(--rc); font-weight: 600; }
-:root[data-color="rainbow"] .field :is(input, select, textarea) { border-color: var(--rc); background: var(--rt); color: var(--rc); }
-:root[data-color="rainbow"] .field ::placeholder, :root[data-color="rainbow"] .search-input::placeholder { color: var(--muted); opacity: 1; }
-:root[data-color="rainbow"] .calc-ops button { color: var(--rc); border-color: var(--rc); background: var(--rt); }
+:root[data-multi] .sheet { padding-top: 6px; background: var(--strip) top / 100% 6px no-repeat var(--bg); }
+:root[data-multi] .field > span, :root[data-multi] .field > label, :root[data-multi] .check-row, :root[data-multi] .check { color: var(--rc); font-weight: 600; }
+:root[data-multi] .field :is(input, select, textarea) { border-color: var(--rc); background: var(--rt); color: var(--rc); }
+:root[data-multi] .field ::placeholder, :root[data-multi] .search-input::placeholder { color: var(--muted); opacity: 1; }
+:root[data-multi] .calc-ops button { color: var(--rc); border-color: var(--rc); background: var(--rt); }
 
 /* Solid blocks with white text use the deep colours in both modes */
-:root[data-color="rainbow"] .btn.primary, :root[data-color="rainbow"] .toast { background: var(--rainbow-deep); color: #fff; }
-:root[data-color="rainbow"] .totals-in { background: var(--l4); }
-:root[data-color="rainbow"] :is(.totals-out, .badge, .btn.danger-btn) { background: var(--l1); }
-:root[data-color="rainbow"] .switch:checked { background: var(--rainbow); }
+:root[data-multi] .btn.primary, :root[data-multi] .toast { background: var(--strip-deep); color: #fff; }
+:root[data-multi] .totals-in { background: #1c6b32; }
+:root[data-multi] :is(.totals-out, .badge, .btn.danger-btn) { background: #b3261e; }
+:root[data-multi] .switch:checked { background: var(--strip); }
 
 /* Spending board */
-:root[data-color="rainbow"] .board { background: linear-gradient(170deg, #4a1520, #48290f, #3c360d, #143d20, #10305a, #26215e, #451650); }
-:root[data-color="rainbow"] .board-row { color: var(--rc); }
-:root[data-color="rainbow"] .board :is(.board-note, .board-hint) { opacity: .9; }
-:root[data-color="rainbow"] .dashed { height: 3px; border: 0; background: var(--rainbow); border-radius: 2px; }
-:root[data-color="rainbow"] .chalk-btn:first-child { border-color: var(--d1); color: var(--d1); }
-:root[data-color="rainbow"] .chalk-btn:last-child { border-color: var(--d4); color: var(--d4); }
+:root[data-multi] .board { background: var(--deco, none), var(--board-bg); }
+:root[data-multi] .board-row { color: var(--rc); }
+:root[data-multi] .board :is(.board-note, .board-hint) { opacity: .9; }
+:root[data-multi] .dashed { height: 3px; border: 0; background: var(--strip); border-radius: 2px; }
+/* Income stays green and expenses red, whatever the theme's colours. */
+:root[data-multi] .board-row[data-act="toggle-income"], :root[data-multi] .chalk-btn[data-type="income"] { color: #a6f0a6; border-color: #a6f0a6; }
+:root[data-multi] .board-row[data-act="toggle-expense"], :root[data-multi] .chalk-btn[data-type="expense"] { color: #ff8a8a; border-color: #ff8a8a; }
