@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createVault, formatINR, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from '../js/vault.js';
+import { assetSheets, createVault, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from '../js/vault.js';
+import { buildXlsx, readXlsx } from '../js/xlsx.js';
 import { mergeStates, stampChanges } from '../js/merge.js';
 
 const entry = (title, date = '2026-12-01') => ({ date, title, amount: 5000, notes: 'in the bank', category: 'Gold', main: 'Metals', createdAt: 1 });
@@ -59,4 +60,30 @@ test('the saved rate is not listed as an entry and the newest one is used', asyn
   const records = [record, await sealEntry(session, 'r1', { check: true, rate: 90, at: 1 }), await sealEntry(session, 'r2', { check: true, rate: 92.4, at: 2 }), await sealEntry(session, 'a', entry('A'))];
   const res = await openEntries(session, records);
   assert.deepEqual([res.entries.length, res.rate.rate, res.locked], [1, 92.4, 0]);
+});
+
+const holdings = [
+  { date: '2026-12-03', title: 'Land', amount: 100000, currency: 'INR', category: 'Property', main: 'India', notes: 'a & b' },
+  { date: '2026-12-02', title: 'Coins', amount: 2000, category: 'Gold', main: 'US' },
+  { date: '2026-12-01', title: 'Bar', amount: 1000, currency: 'USD', category: 'gold ', main: '' },
+  { date: '2026-11-01', title: 'Loan', amount: -500, currency: 'USD', category: 'Loan', main: 'US' },
+];
+
+test('report groups by category and main category, biggest first, with shares', () => {
+  assert.deepEqual(groupAssets(holdings, 'category', 100).map((g) => [g.name, g.count, g.usd, g.inr, g.share]),
+    [['Gold', 2, 3000, 300000, 75], ['Property', 1, 1000, 100000, 25], ['Loan', 1, -500, -50000, null]]);
+  assert.deepEqual(groupAssets(holdings, 'main', 100).map((g) => [g.name, g.usd]), [['US', 1500], ['India', 1000], ['Not set', 1000]]);
+  assert.ok(groupAssets(holdings, 'category', null).every((g) => g.share === null)); // mixed currencies, no rate
+});
+
+test('export has every asset and both reports, and reads back', async () => {
+  const bytes = buildXlsx(assetSheets(holdings, { rate: 100, date: '2026-12-22' }));
+  const all = await readXlsx(bytes, 'Assets');
+  assert.deepEqual(all[1].slice(1, 9), ['Land', 100000, 'INR', 1000, 100000, 'Property', 'India', 'a & b']);
+  assert.deepEqual(all[5].slice(4, 6), [3500, 350000]);
+  const cats = await readXlsx(bytes, 'By Category');
+  assert.deepEqual(cats[1], ['Gold', 2, 3000, 300000, 75]);
+  assert.deepEqual(cats[4].slice(0, 4), ['Total', 4, 3500, 350000]);
+  assert.equal((await readXlsx(bytes, 'By Main Category')).length, 5);
+  assert.ok(buildXlsx(assetSheets(holdings, null)).length > 0);
 });

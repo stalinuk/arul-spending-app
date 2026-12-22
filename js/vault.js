@@ -75,3 +75,47 @@ export function totalBoth(entries, rate) {
 
 /** ₹4,62,000.00: rupees with Indian digit grouping. */
 export const formatINR = (n) => `${n < 0 ? '-' : ''}₹${Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Totals per Asset Category ('category') or Asset Main Category ('main'), biggest first; names that differ only
+ * in capitals are one group. `share` is the % of all groups above zero; null for loans or without a rate.
+ */
+export function groupAssets(entries, key, rate) {
+  const groups = new Map();
+  for (const e of entries) {
+    const name = String(e[key] ?? '').trim();
+    const k = name.toLowerCase();
+    if (!groups.has(k)) groups.set(k, { name: name || 'Not set', items: [] });
+    groups.get(k).items.push(e);
+  }
+  const list = [...groups.values()].map((g) => ({ name: g.name, count: g.items.length, ...totalBoth(g.items, rate) }));
+  const cur = ['usd', 'inr'].find((c) => list.every((g) => g[c] !== null));
+  const size = (g) => (cur ? g[cur] : 0);
+  const owned = list.reduce((n, g) => n + Math.max(0, size(g)), 0);
+  for (const g of list) g.share = size(g) > 0 ? (size(g) / owned) * 100 : null;
+  return list.sort((a, b) => size(b) - size(a) || a.name.localeCompare(b.name));
+}
+
+/** Sheets for buildXlsx: every asset, then the totals per category and per main category. */
+export function assetSheets(entries, rate) {
+  const head = (names) => names.map((header) => ({ header }));
+  const both = (v) => [{ amount: v.usd }, { amount: v.inr }];
+  const total = totalBoth(entries, rate?.rate);
+  const summary = (name, title, key) => ({
+    name, freeze: true, widths: [26, 10, 18, 20, 10],
+    rows: [head([title, 'Assets', 'Amount (USD)', 'Amount (INR)', 'Share %']),
+      ...groupAssets(entries, key, rate?.rate).map((g) => [g.name, g.count, ...both(g), g.share === null ? null : { amount: Math.round(g.share * 10) / 10 }]),
+      head(['Total']).concat(entries.length, both(total))],
+  });
+  return [
+    {
+      name: 'Assets', freeze: true, widths: [12, 30, 16, 10, 18, 20, 22, 22, 44],
+      rows: [head(['Date', 'Transaction Title', 'Amount', 'Currency', 'Amount (USD)', 'Amount (INR)', 'Asset Category', 'Asset Main Category', 'Notes']),
+        ...entries.map((e) => [{ date: e.date }, e.title, { amount: e.amount }, e.currency ?? 'USD', ...both(inBoth(e.amount, e.currency, rate?.rate)), e.category, e.main, e.notes]),
+        [null, { header: 'Total' }, null, null, ...both(total)],
+        ...(rate ? [[], [null, '1 USD in INR', rate.rate, null, rate.date]] : [])],
+    },
+    summary('By Category', 'Asset Category', 'category'),
+    summary('By Main Category', 'Asset Main Category', 'main'),
+  ];
+}

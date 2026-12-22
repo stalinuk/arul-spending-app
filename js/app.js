@@ -7,7 +7,7 @@ import { applyImport, NEW_ITEM_LABELS, parseCSV, planImport, workbookSheets } fr
 import { isOFX, parseOFX, payMethodFromName, possibleDuplicate, splitNewUploads, statementFromRows, suggestDraft } from './statement.js';
 import { statementFromPdf } from './pdfstatement.js';
 import { applyRuleImport, planRuleImport, quoteTexts, RULE_LIST_LABELS, rulesSheets } from './rules.js';
-import { createVault, formatINR, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from './vault.js';
+import { assetSheets, createVault, formatINR, groupAssets, inBoth, keepVault, openEntries, sealEntry, totalBoth, unlockVault } from './vault.js';
 import { PdfPasswordError, pdfTextItems } from './pdftext.js';
 
 const STORE_KEY = 'arul-spending:v1';
@@ -151,6 +151,7 @@ const ui = {
   report: { mode: 'categories', type: 'expense', group: 'category', chart: 'bar', unit: '$', offset: 0 },
   compare: { unit: 'month', a: null, b: null }, // Reports → Compare: two months or two years
   reportAuto: false,
+  assetView: 'list', // Assets: 'list', or the report by 'category' or 'main'
 };
 
 const money = (n, opts) => L.formatMoney(n, state.settings.currency, opts);
@@ -1182,6 +1183,7 @@ const vaultSig = () => state.vault.map((r) => r.id + r.iv).join();
 function lockAssets() {
   if (!assets) return;
   assets = null;
+  ui.assetView = 'list';
   const form = $('#asset-form');
   if (form) {
     assetDraft = { id: form.dataset.id, ...Object.fromEntries(new FormData(form)) };
@@ -1306,6 +1308,33 @@ function askAssets() {
   });
 }
 
+const assetList = (list, r) => `<ul class="list">${list.map((e) => `<li><button class="row" data-act="asset-edit" data-id="${esc(e.id)}">
+      <span class="row-main"><span class="row-title">${esc(e.title)}</span>
+        <span class="row-sub">${esc([L.formatDateLong(e.date), e.main, e.category].filter(Boolean).join(' · '))}</span>
+        ${e.notes ? `<span class="row-sub">${esc(e.notes.replace(/\s+/g, ' '))}</span>` : ''}</span>
+      <span class="row-amount both">${bothText(inBoth(e.amount, e.currency, r?.rate))}</span>
+      <span class="chev" aria-hidden="true">›</span></button></li>`).join('') || '<li class="empty">Nothing here yet. Tap + to add one.</li>'}
+  </ul>`;
+
+/** Totals per Asset Category or Asset Main Category, biggest first, with bars. */
+function assetReport(list, r) {
+  const groups = groupAssets(list, ui.assetView, r?.rate);
+  const top = Math.max(0, ...groups.map((g) => g.share ?? 0));
+  return `<ul class="list">${groups.map((g) => `<li><div class="row asset-group">
+      <span class="row-main"><span class="row-title">${esc(g.name)}</span>
+        <span class="row-sub">${g.count} asset${g.count === 1 ? '' : 's'}${g.share === null ? '' : ` · ${g.share.toFixed(1)}%`}</span>
+        ${g.share === null ? '' : `<span class="asset-bar" aria-hidden="true"><i style="width:${((g.share / top) * 100).toFixed(1)}%"></i></span>`}</span>
+      <span class="row-amount both">${bothText(g)}</span></div></li>`).join('')}
+  </ul>`;
+}
+
+/** Everything on the screen as an Excel file. Unlike the app's own copy, the file is not encrypted. */
+function exportAssets() {
+  if (!assets?.entries.length) return;
+  if (!confirm('The Excel file will not have a password: anyone who opens it can read your assets. Export?')) return;
+  download(`assets-${L.toISO(new Date())}.xlsx`, buildXlsx(assetSheets(assets.entries, assets.rate)), XLSX_TYPE);
+}
+
 function renderAssets() {
   if (assets.sig !== vaultSig()) refreshAssets();
   const list = assets.entries;
@@ -1317,16 +1346,15 @@ function renderAssets() {
     <button class="link plus" data-act="asset-add" aria-label="Add asset">+</button>
   </header>
   ${assets.locked ? `<p class="list-note">${assets.locked} item${assets.locked === 1 ? '' : 's'} saved with a different password cannot be shown.</p>` : ''}
-  <ul class="list">${list.map((e) => `<li><button class="row" data-act="asset-edit" data-id="${esc(e.id)}">
-      <span class="row-main"><span class="row-title">${esc(e.title)}</span>
-        <span class="row-sub">${esc([L.formatDateLong(e.date), e.main, e.category].filter(Boolean).join(' · '))}</span>
-        ${e.notes ? `<span class="row-sub">${esc(e.notes.replace(/\s+/g, ' '))}</span>` : ''}</span>
-      <span class="row-amount both">${bothText(inBoth(e.amount, e.currency, r?.rate))}</span>
-      <span class="chev" aria-hidden="true">›</span></button></li>`).join('') || '<li class="empty">Nothing here yet. Tap + to add one.</li>'}
-  </ul>
+  ${list.length ? `<div class="subbar center"><div class="seg small" aria-label="Show">
+    ${[['list', 'Assets'], ['category', 'Category'], ['main', 'Main Category']].map(([v, label]) => `<button class="${ui.assetView === v ? 'on' : ''}" aria-pressed="${ui.assetView === v}" data-act="asset-view" data-v="${v}">${label}</button>`).join('')}
+  </div></div>` : ''}
+  ${ui.assetView === 'list' || !list.length ? assetList(list, r) : assetReport(list, r)}
+
   ${list.length ? `<div class="asset-total"><span>Total</span><span class="both">${bothText(totalBoth(list, r?.rate))}</span></div>` : ''}
   <p class="list-note">${r ? `1 USD = ${formatINR(r.rate)} · ${r.manual ? 'set by you' : esc(L.formatDateLong(r.date))}` : 'No exchange rate yet'}
-    <button class="link small" data-act="asset-rate">${r ? 'Change' : 'Set the rate'}</button></p>`;
+    <button class="link small" data-act="asset-rate">${r ? 'Change' : 'Set the rate'}</button></p>
+  ${list.length ? '<p class="list-note"><button class="btn" data-act="asset-export">Export to Excel</button></p>' : ''}`;
 }
 
 function openAssetForm(entry, draft) {
@@ -2155,6 +2183,8 @@ const actions = {
   rules: showRules,
   'assets-close': () => { ui.tab = 'settings'; render(); },
   'asset-rate': () => { if (assets) openRateForm(); },
+  'asset-view': (el) => { ui.assetView = el.dataset.v; render(); },
+  'asset-export': exportAssets,
   'asset-add': () => openAssetForm(),
   'asset-edit': (el) => { const e = assets?.entries.find((x) => x.id === el.dataset.id); if (e) openAssetForm(e); },
   'rules-back': () => { ui.tab = 'settings'; render(); },
